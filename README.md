@@ -2,10 +2,7 @@
 
 KineticRx is an Electron pharmacokinetic desktop workbench written in JavaScript with a retro Windows 98 interface.
 
-The current prototype is inspired by:
-
-- `DanielAU11/PKAnalyzer` for the PK workflow, multi-subject data format, dose tools, peak/trough analysis, and future bioequivalence direction
-- `DanielAU11/pharm-atlas` for the full-window Windows 98 desktop aesthetic
+The current prototype is inspired by `DanielAU11/PKAnalyzer` for the PK workflow, multi-subject data format, dose tools, peak/trough analysis, and future bioequivalence direction
 
 ## Run As An Electron Desktop App
 
