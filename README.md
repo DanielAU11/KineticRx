@@ -38,6 +38,10 @@ CSV/TSV uploads and manual entry work in a plain browser. Excel upload is intend
 - Native desktop window and app menu
 - Built-in demo datasets for single-dose, theophylline, and multiple IV bolus examples
 - Local subject profiles with demographics, notes, and reloadable subject data
+- Study dashboard with readiness indicators
+- Dose-event metadata fields for route, infusion duration, actual sample time, assay, matrix, and MIC source
+- Unit/dimensional plausibility checks with configurable warning/strict policy
+- Governed model library cards for antimicrobials, transplant drugs, antiepileptics, oncology, and preclinical species workflows
 - Simple noncompartmental PK calculations:
   - Cmax
   - Tmax
@@ -70,6 +74,16 @@ CSV/TSV uploads and manual entry work in a plain browser. Excel upload is intend
   - parallel design Welch log-scale comparison
   - AUC and Cmax geometric mean ratio with confidence intervals
   - standard, NTI, and wide criteria presets
+- Bayesian posterior approximation:
+  - weighted grid candidates
+  - CL/V/Ka uncertainty summaries
+  - observed-time prediction intervals
+  - target-attainment probability scaffold
+- Institutional polish:
+  - admin settings
+  - validation appendix
+  - EHR/LIMS CSV import templates
+  - TXT, PDF, and XLSX report exports
 - Profile plotting on canvas
 - Text report copy/download
 - Starter Bayesian MAP fit:
@@ -88,6 +102,8 @@ The Bayesian module is an educational first implementation, not a validated clin
 - Whether to use grid search, nonlinear optimization, or MCMC
 - How to validate results against trusted tools and published case examples
 - Port bioequivalence analysis from PKAnalyzer, including AUC/Cmax GMR and 90% CI
+- Replace model-card scaffolds with fully validated drug-specific model engines.
+- Add authenticated users, immutable audit trails, and electronic-signature enforcement.
 
 ## Safety
 

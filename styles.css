@@ -450,6 +450,57 @@ canvas {
   border-color: var(--dark) var(--light) var(--light) var(--dark);
 }
 
+.model-library {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  gap: 10px;
+  margin-top: 10px;
+}
+
+.model-card {
+  background: #ffffff;
+  border: 2px solid;
+  border-color: var(--light) var(--dark) var(--dark) var(--light);
+  box-shadow: inset -1px -1px 0 var(--mid), inset 1px 1px 0 #ffffff;
+  padding: 8px;
+}
+
+.model-card-title {
+  margin: -8px -8px 8px;
+  padding: 5px 8px;
+  color: #ffffff;
+  background: linear-gradient(90deg, #000080, #800080);
+  font-weight: 700;
+}
+
+.model-chip-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-bottom: 8px;
+}
+
+.model-chip-row span {
+  padding: 2px 5px;
+  background: #ffffcc;
+  border: 1px solid #808080;
+}
+
+.model-card dl {
+  margin: 0;
+  display: grid;
+  grid-template-columns: 92px 1fr;
+  gap: 4px 8px;
+}
+
+.model-card dt {
+  font-weight: 700;
+}
+
+.model-card dd {
+  margin: 0;
+}
+
 #profile-notes {
   min-height: 120px;
   margin-top: 10px;

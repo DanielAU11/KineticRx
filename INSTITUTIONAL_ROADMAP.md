@@ -64,4 +64,6 @@ KineticRx is moving toward a pharmacokinetic analysis platform for clinical and 
 
 ## Current Status
 
-The app is a research prototype. It is not validated clinical decision software and should not be used for patient care or regulated decision-making without formal verification, validation, quality-system controls, and qualified clinical/scientific review.
+The app is a research prototype. It now includes model cards, richer dose-event metadata, internal arithmetic validation checks, report exports, EHR/LIMS templates, admin settings, and posterior-uncertainty scaffolding. These are institutional-readiness scaffolds, not a completed validation package.
+
+It is not validated clinical decision software and should not be used for patient care or regulated decision-making without formal verification, validation, quality-system controls, and qualified clinical/scientific review.

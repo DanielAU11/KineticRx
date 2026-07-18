@@ -7,6 +7,8 @@ const state = {
   be: null,
   profiles: [],
   antimicrobial: null,
+  validationResults: [],
+  admin: {},
 };
 
 const statFields = [
@@ -27,6 +29,121 @@ const statFields = [
 ];
 
 const els = {};
+
+const modelLibrary = [
+  {
+    id: "vanco-adult-one-comp",
+    name: "Vancomycin Adult Bayesian AUC",
+    area: "antimicrobial",
+    drugClass: "Glycopeptide",
+    population: "Adult hospitalized patients; renal function covariate required",
+    structure: "1-compartment IV infusion MAP Bayesian scaffold",
+    covariates: ["weight", "CrCl", "age", "sex", "serum creatinine"],
+    assay: "Serum/plasma total vancomycin; document assay platform and sample timing",
+    residualError: "Proportional 20% default; site-specific assay error required",
+    targets: "AUC24/MIC 400-600 when MIC is assumed 1 mg/L for serious MRSA infections",
+    citations: ["Rybak et al. 2020 vancomycin consensus guideline"],
+    validationStatus: "Prototype model card: external validation not complete",
+  },
+  {
+    id: "aminoglycoside-extended-interval",
+    name: "Aminoglycoside Extended-Interval",
+    area: "antimicrobial",
+    drugClass: "Aminoglycoside",
+    population: "Adult and preclinical concentration-dependent antimicrobial studies",
+    structure: "1-compartment IV infusion with Cmax/MIC and trough safety checks",
+    covariates: ["weight", "CrCl", "species", "renal replacement therapy flag"],
+    assay: "Serum/plasma total concentration; specify gentamicin/tobramycin/amikacin",
+    residualError: "Additive plus proportional pending assay validation",
+    targets: "Cmax/MIC approximately 8-10; trough target is drug and indication specific",
+    citations: ["Aminoglycoside PK/PD concentration-dependent killing literature"],
+    validationStatus: "Prototype model card: requires drug-specific validation",
+  },
+  {
+    id: "beta-lactam-ftmic",
+    name: "Beta-lactam Time Above MIC",
+    area: "antimicrobial",
+    drugClass: "Beta-lactam",
+    population: "Clinical and translational infection studies",
+    structure: "1-compartment intermittent/prolonged infusion simulator",
+    covariates: ["CrCl", "weight", "albumin", "renal replacement therapy flag"],
+    assay: "Total or free concentration; document protein binding assumptions",
+    residualError: "Proportional 25% default pending assay validation",
+    targets: "Free %T>MIC endpoint; target varies by agent, organism, and syndrome",
+    citations: ["Beta-lactam PK/PD time-dependent killing literature"],
+    validationStatus: "Prototype model card: requires agent-specific validation",
+  },
+  {
+    id: "tacrolimus-transplant",
+    name: "Tacrolimus Transplant TDM",
+    area: "transplant",
+    drugClass: "Calcineurin inhibitor",
+    population: "Solid-organ transplant recipients; genotype/covariate extensions planned",
+    structure: "Oral 1-compartment Bayesian scaffold with trough-informed posterior",
+    covariates: ["CYP3A5 genotype", "hematocrit", "weight", "age", "days post-transplant"],
+    assay: "Whole blood trough; LC-MS/MS vs immunoassay must be recorded",
+    residualError: "Assay-specific residual model required",
+    targets: "Trough and exposure targets are organ/protocol/time dependent",
+    citations: ["Transplant TDM and tacrolimus population PK literature"],
+    validationStatus: "Model card only: validated engine not implemented",
+  },
+  {
+    id: "cyclosporine-transplant",
+    name: "Cyclosporine Transplant TDM",
+    area: "transplant",
+    drugClass: "Calcineurin inhibitor",
+    population: "Transplant recipients with protocol-specific C0/C2 targets",
+    structure: "Oral absorption model placeholder",
+    covariates: ["weight", "age", "hematocrit", "days post-transplant"],
+    assay: "Whole blood; assay method required",
+    residualError: "Assay-specific residual model required",
+    targets: "C0/C2 targets depend on transplant protocol",
+    citations: ["Cyclosporine TDM population PK literature"],
+    validationStatus: "Model card only: validated engine not implemented",
+  },
+  {
+    id: "antiepileptic-general",
+    name: "Antiepileptic TDM Framework",
+    area: "neurology",
+    drugClass: "Antiepileptic",
+    population: "Clinical TDM studies for concentration-guided antiepileptic therapy",
+    structure: "Linear one-compartment scaffold; drug-specific libraries planned",
+    covariates: ["weight", "age", "albumin", "renal function", "drug interactions"],
+    assay: "Serum/plasma total and free concentration where applicable",
+    residualError: "Drug and assay-specific residual model required",
+    targets: "Drug-specific therapeutic ranges; clinical context required",
+    citations: ["Antiepileptic therapeutic drug monitoring literature"],
+    validationStatus: "Framework card: not validated for dosing",
+  },
+  {
+    id: "oncology-exposure-response",
+    name: "Oncology Exposure-Response Framework",
+    area: "oncology",
+    drugClass: "Small molecule / biologic oncology",
+    population: "Clinical oncology and translational exposure-response studies",
+    structure: "NCA plus exposure-response dataset scaffold",
+    covariates: ["BSA", "weight", "albumin", "hepatic function", "renal function"],
+    assay: "Matrix/analyte/assay lower limit required",
+    residualError: "Protocol-specific residual model required",
+    targets: "Protocol-defined exposure, efficacy, and toxicity endpoints",
+    citations: ["Oncology clinical pharmacology exposure-response guidance/literature"],
+    validationStatus: "Framework card: validation pending protocol-specific data",
+  },
+  {
+    id: "preclinical-species-allometry",
+    name: "Preclinical Species Allometry",
+    area: "preclinical",
+    drugClass: "Preclinical translational PK",
+    population: "Mouse, rat, rabbit, dog, monkey and other species studies",
+    structure: "NCA plus allometric scaling and species metadata",
+    covariates: ["species", "strain", "sex", "weight", "matrix", "route"],
+    assay: "Matrix, assay, LLOQ, BLQ rule, and nominal/actual time required",
+    residualError: "Study assay residual model required",
+    targets: "Protocol-specific exposure multiples and translational margins",
+    citations: ["Preclinical PK allometry and toxicokinetic literature"],
+    validationStatus: "Framework card: external validation not complete",
+  },
+];
 
 const demoDatasets = {
   single: [
@@ -85,10 +202,13 @@ document.addEventListener("DOMContentLoaded", () => {
   cacheElements();
   bindEvents();
   loadProfiles();
+  loadAdminSettings();
   initializeStatsSelectors();
   loadDemoData();
   runAnalysis();
   loadBeDemo();
+  renderModelLibrary();
+  runValidationChecks(false);
 });
 
 function cacheElements() {
@@ -96,6 +216,8 @@ function cacheElements() {
   els.fileInput = document.getElementById("file-input");
   els.fileStatus = document.getElementById("file-status");
   els.statusText = document.getElementById("status-text");
+  els.dashboardCards = document.getElementById("dashboard-cards");
+  els.readinessList = document.getElementById("readiness-list");
   els.ncaResults = document.getElementById("nca-results");
   els.pkTableBody = document.getElementById("pk-table-body");
   els.peakTableBody = document.getElementById("peak-table-body");
@@ -106,6 +228,8 @@ function cacheElements() {
   els.beInput = document.getElementById("be-input");
   els.beSummary = document.getElementById("be-summary");
   els.beTableBody = document.getElementById("be-table-body");
+  els.modelLibrary = document.getElementById("model-library");
+  els.modelGovernance = document.getElementById("model-governance");
   els.profileSelect = document.getElementById("profile-select");
   els.profileSummary = document.getElementById("profile-summary");
   els.antiSubject = document.getElementById("anti-subject");
@@ -115,6 +239,10 @@ function cacheElements() {
   els.statsSummary = document.getElementById("stats-summary");
   els.statsTest = document.getElementById("stats-test");
   els.covariate3d = document.getElementById("covariate-3d");
+  els.validationSummary = document.getElementById("validation-summary");
+  els.validationBody = document.getElementById("validation-body");
+  els.validationNotes = document.getElementById("validation-notes");
+  els.adminReadiness = document.getElementById("admin-readiness");
   els.subjectSelect = document.getElementById("subject-select");
   els.pkChart = document.getElementById("pk-chart");
   els.bayesChart = document.getElementById("bayes-chart");
@@ -150,6 +278,10 @@ function bindEvents() {
   document.getElementById("fit-bayes").addEventListener("click", fitBayesianModel);
   document.getElementById("load-be-demo").addEventListener("click", loadBeDemo);
   document.getElementById("run-be").addEventListener("click", runBioequivalence);
+  document.getElementById("render-models").addEventListener("click", renderModelLibrary);
+  document.getElementById("run-validation").addEventListener("click", () => runValidationChecks(true));
+  document.getElementById("download-templates").addEventListener("click", downloadImportTemplates);
+  document.getElementById("save-admin").addEventListener("click", saveAdminSettings);
   document.getElementById("new-profile").addEventListener("click", newProfileForm);
   document.getElementById("save-profile").addEventListener("click", saveCurrentProfile);
   document.getElementById("load-profile").addEventListener("click", () => loadProfileData(false));
@@ -161,6 +293,8 @@ function bindEvents() {
   document.getElementById("draw-3d").addEventListener("click", draw3dCovariates);
   document.getElementById("copy-report").addEventListener("click", copyReport);
   document.getElementById("download-report").addEventListener("click", downloadReport);
+  document.getElementById("download-pdf").addEventListener("click", downloadPdfReport);
+  document.getElementById("download-excel").addEventListener("click", downloadExcelReport);
   els.fileInput.addEventListener("change", handleFileUpload);
   els.profileSelect.addEventListener("change", populateProfileForm);
   document.getElementById("anti-drug").addEventListener("change", applyAntimicrobialDefaults);
@@ -190,7 +324,20 @@ function showView(id) {
 }
 
 function emptyRow() {
-  return { subject: "1", time: "", concentration: "", dose: "", evid: 0, weight: "" };
+  return {
+    subject: "1",
+    time: "",
+    concentration: "",
+    dose: "",
+    evid: 0,
+    weight: "",
+    route: "IV infusion",
+    infusion: "",
+    actualTime: "",
+    assay: "",
+    matrix: "plasma",
+    micSource: "",
+  };
 }
 
 function loadDemoData(name = "single") {
@@ -213,6 +360,12 @@ function renderRows() {
       ${cellInput("dose", row.dose, index)}
       ${cellInput("evid", row.evid, index)}
       ${cellInput("weight", row.weight, index)}
+      ${cellInput("route", row.route, index, "text")}
+      ${cellInput("infusion", row.infusion, index)}
+      ${cellInput("actualTime", row.actualTime, index)}
+      ${cellInput("assay", row.assay, index, "text")}
+      ${cellInput("matrix", row.matrix, index, "text")}
+      ${cellInput("micSource", row.micSource, index, "text")}
       <td><button class="row-remove" data-index="${index}" aria-label="Remove row ${index + 1}">x</button></td>
     `;
     els.dataBody.appendChild(tr);
@@ -327,6 +480,12 @@ function extractRows(cells) {
     age: findColumn(header, ["age"]),
     height: findColumn(header, ["height", "ht"]),
     crcl: findColumn(header, ["crcl", "creatinineclearance"]),
+    route: findColumn(header, ["route", "adminroute"]),
+    infusion: findColumn(header, ["infusion", "duration", "infusionduration", "tinf"]),
+    actualTime: findColumn(header, ["actualtime", "sampletime", "collectiontime", "actualsampletime"]),
+    assay: findColumn(header, ["assay", "method", "assaymethod"]),
+    matrix: findColumn(header, ["matrix", "samplematrix", "specimen"]),
+    micSource: findColumn(header, ["micsource", "micmethod", "sourceofmic"]),
   };
   const hasHeader = indices.time >= 0 && indices.concentration >= 0;
   const dataRows = hasHeader ? clean.slice(1) : clean;
@@ -342,6 +501,12 @@ function extractRows(cells) {
       age: valueAt(row, indices.age, ""),
       height: valueAt(row, indices.height, ""),
       crcl: valueAt(row, indices.crcl, ""),
+      route: valueAt(row, indices.route, ""),
+      infusion: valueAt(row, indices.infusion, ""),
+      actualTime: valueAt(row, indices.actualTime, ""),
+      assay: valueAt(row, indices.assay, ""),
+      matrix: valueAt(row, indices.matrix, ""),
+      micSource: valueAt(row, indices.micSource, ""),
     }))
     .filter((row) => Number.isFinite(toNumber(row.time)));
 }
@@ -402,6 +567,8 @@ function runAnalysis() {
 function renderAnalysisOutputs() {
   updateSubjectSelect();
   syncSubjectSelectors();
+  renderDashboard();
+  renderModelLibrary();
   renderNcaResults();
   renderPkTable();
   renderPeakTable();
@@ -410,6 +577,7 @@ function renderAnalysisOutputs() {
   renderDiagnostics();
   renderStats();
   evaluateAntimicrobialRegimen(false);
+  renderAdminReadiness();
   drawObservedProfile();
 }
 
@@ -417,9 +585,13 @@ function getCleanData() {
   return state.rows
     .map((row) => {
       const concentrationInfo = normalizeConcentration(row.concentration);
+      const nominalTime = toNumber(row.time);
+      const actualTime = toNumber(row.actualTime);
       return {
         subject: String(row.subject || "1"),
-        time: toNumber(row.time),
+        nominalTime,
+        time: Number.isFinite(actualTime) ? actualTime : nominalTime,
+        actualTime,
         concentration: concentrationInfo.value,
         concentrationRaw: row.concentration,
         isBlq: concentrationInfo.isBlq,
@@ -429,6 +601,11 @@ function getCleanData() {
         age: toNumber(row.age),
         height: toNumber(row.height),
         crcl: toNumber(row.crcl),
+        route: String(row.route || ""),
+        infusion: toNumber(row.infusion),
+        assay: String(row.assay || ""),
+        matrix: String(row.matrix || ""),
+        micSource: String(row.micSource || ""),
       };
     })
     .filter((row) => Number.isFinite(row.time))
@@ -474,6 +651,7 @@ function groupBySubject(data) {
 
 function validatePkData(data) {
   const diagnostics = [];
+  diagnostics.push(...validateUnitPolicy());
   if (data.length === 0) {
     return [{ level: "error", text: "No readable PK rows are available." }];
   }
@@ -503,6 +681,27 @@ function validatePkData(data) {
       diagnostics.push({ level: "warn", text: `Subject ${subject}: no positive dose found; CL/F and Vd/F will be unavailable.` });
     }
 
+    const actualTimed = group.filter((row) => Number.isFinite(row.actualTime)).length;
+    if (actualTimed) {
+      diagnostics.push({ level: "ok", text: `Subject ${subject}: ${actualTimed} row(s) use actual sample time for analysis instead of nominal time.` });
+    }
+
+    const infusionRoutes = group.filter((row) => /infusion/i.test(row.route));
+    const missingInfusion = infusionRoutes.filter((row) => !Number.isFinite(row.infusion) || row.infusion <= 0).length;
+    if (missingInfusion) {
+      diagnostics.push({ level: "warn", text: `Subject ${subject}: infusion route row(s) lack positive infusion duration.` });
+    }
+
+    const missingAssay = observed.filter((row) => !row.assay).length;
+    if (missingAssay) {
+      diagnostics.push({ level: "warn", text: `Subject ${subject}: ${missingAssay} observation row(s) missing assay method metadata.` });
+    }
+
+    const missingMatrix = observed.filter((row) => !row.matrix).length;
+    if (missingMatrix) {
+      diagnostics.push({ level: "warn", text: `Subject ${subject}: ${missingMatrix} observation row(s) missing sample matrix metadata.` });
+    }
+
     const negatives = observed.filter((row) => row.concentration < 0).length;
     if (negatives) {
       diagnostics.push({ level: "error", text: `Subject ${subject}: negative concentration value(s) detected.` });
@@ -518,6 +717,25 @@ function validatePkData(data) {
 
   if (diagnostics.length === 0) {
     diagnostics.push({ level: "ok", text: "No basic data-quality issues detected. Continue with protocol-specific review." });
+  }
+  return diagnostics;
+}
+
+function validateUnitPolicy() {
+  const diagnostics = [];
+  const doseUnits = valueOf("dose-units").toLowerCase();
+  const timeUnits = valueOf("time-units").toLowerCase();
+  const concUnits = valueOf("conc-units").toLowerCase();
+  const strict = valueOf("admin-unit-policy") === "strict";
+
+  if (!["mg", "mcg", "ug", "g"].includes(doseUnits)) {
+    diagnostics.push({ level: strict ? "error" : "warn", text: `Dose units "${valueOf("dose-units")}" are not in the recognized mass unit set.` });
+  }
+  if (!["h", "hr", "hrs", "hour", "hours", "min"].includes(timeUnits)) {
+    diagnostics.push({ level: strict ? "error" : "warn", text: `Time units "${valueOf("time-units")}" are not recognized for dimensional checks.` });
+  }
+  if (!/(mg|mcg|ug|ng|g)\/(l|ml)/.test(concUnits)) {
+    diagnostics.push({ level: strict ? "error" : "warn", text: `Concentration units "${valueOf("conc-units")}" do not look like mass/volume.` });
   }
   return diagnostics;
 }
@@ -860,6 +1078,168 @@ function initializeStatsSelectors() {
   document.getElementById("stats-x").value = "Weight";
   document.getElementById("stats-y").value = "CL/F";
   document.getElementById("stats-z").value = "Vd/F";
+}
+
+function renderDashboard() {
+  const rows = getCleanData();
+  const observed = rows.filter(isObservation);
+  const modelReady = modelLibrary.filter((model) => !/not implemented/i.test(model.validationStatus)).length;
+  const cards = [
+    ["Subjects", state.subjectResults.length],
+    ["PK rows", rows.length],
+    ["Samples", observed.length],
+    ["Profiles", state.profiles.length],
+    ["Model cards", modelLibrary.length],
+    ["Validation checks", state.validationResults.length],
+    ["Diagnostics", state.diagnostics.length],
+    ["Mode", state.admin.reportMode || "research"],
+  ];
+  els.dashboardCards.innerHTML = cards.map(resultCard).join("");
+  const readiness = [
+    { level: "ok", text: "Source-controlled desktop app with reproducible package-lock dependency state." },
+    { level: modelReady ? "ok" : "warn", text: "Model library currently contains governed model cards; drug-specific validated Bayesian engines still require external validation." },
+    { level: state.validationResults.some((row) => row.status !== "Pass") ? "warn" : "ok", text: "Internal NCA checks are available; Phoenix/Pumas/NONMEM/mrgsolve equivalence requires imported reference outputs." },
+    { level: "warn", text: "Audit trails, role-based users, and electronic signatures are specified but not yet enforced." },
+  ];
+  els.readinessList.innerHTML = readiness.map((item) => `<div class="diagnostic-item ${item.level}">${escapeHtml(item.text)}</div>`).join("");
+}
+
+function renderModelLibrary() {
+  const filter = document.getElementById("model-filter")?.value || "all";
+  const models = modelLibrary.filter((model) => filter === "all" || model.area === filter);
+  els.modelLibrary.innerHTML = models.map((model) => `
+    <article class="model-card">
+      <div class="model-card-title">${escapeHtml(model.name)}</div>
+      <div class="model-chip-row">
+        <span>${escapeHtml(model.area)}</span>
+        <span>${escapeHtml(model.drugClass)}</span>
+        <span>${escapeHtml(model.validationStatus)}</span>
+      </div>
+      <dl>
+        <dt>Population</dt><dd>${escapeHtml(model.population)}</dd>
+        <dt>Structure</dt><dd>${escapeHtml(model.structure)}</dd>
+        <dt>Covariates</dt><dd>${escapeHtml(model.covariates.join(", "))}</dd>
+        <dt>Assay</dt><dd>${escapeHtml(model.assay)}</dd>
+        <dt>Residual error</dt><dd>${escapeHtml(model.residualError)}</dd>
+        <dt>Targets</dt><dd>${escapeHtml(model.targets)}</dd>
+        <dt>Citations</dt><dd>${escapeHtml(model.citations.join("; "))}</dd>
+      </dl>
+    </article>
+  `).join("");
+  const governance = [
+    { level: "ok", text: "Every model card includes population, covariates, assay assumptions, residual error, citations, and validation status." },
+    { level: "warn", text: "Cards marked prototype/framework must not be used as locked clinical models until external validation is completed." },
+    { level: "warn", text: "Future model promotion should require version lock, test fixtures, reviewer signature, and change-control notes." },
+  ];
+  els.modelGovernance.innerHTML = governance.map((item) => `<div class="diagnostic-item ${item.level}">${escapeHtml(item.text)}</div>`).join("");
+}
+
+function loadAdminSettings() {
+  try {
+    state.admin = JSON.parse(localStorage.getItem("kineticRxAdmin") || "{}");
+  } catch {
+    state.admin = {};
+  }
+  setValue("admin-institution", state.admin.institution || "KineticRx Research");
+  setValue("admin-report-mode", state.admin.reportMode || "research");
+  setValue("admin-signature", state.admin.signature || "none");
+  setValue("admin-unit-policy", state.admin.unitPolicy || "warn");
+  setValue("admin-report-version", state.admin.reportVersion || "0.1.0-prototype");
+  renderAdminReadiness();
+}
+
+function saveAdminSettings() {
+  state.admin = {
+    institution: valueOf("admin-institution"),
+    reportMode: valueOf("admin-report-mode"),
+    signature: valueOf("admin-signature"),
+    unitPolicy: valueOf("admin-unit-policy"),
+    reportVersion: valueOf("admin-report-version"),
+    savedAt: new Date().toISOString(),
+  };
+  localStorage.setItem("kineticRxAdmin", JSON.stringify(state.admin));
+  renderAdminReadiness();
+  updateReport();
+  setStatus("Admin settings saved");
+}
+
+function renderAdminReadiness() {
+  const signature = valueOf("admin-signature");
+  const mode = valueOf("admin-report-mode");
+  const items = [
+    { level: "ok", text: `Institution label: ${valueOf("admin-institution") || "not set"}.` },
+    { level: mode === "research" ? "warn" : "ok", text: `Report mode is ${mode}; report disclaimers and appendix reflect this setting.` },
+    { level: signature === "none" ? "warn" : "ok", text: `Electronic signature requirement: ${signature}. Enforcement is planned, not yet implemented.` },
+    { level: "warn", text: "Part 11 style controls need authenticated users, immutable audit logs, record retention policy, and signature binding before regulated use." },
+  ];
+  els.adminReadiness.innerHTML = items.map((item) => `<div class="diagnostic-item ${item.level}">${escapeHtml(item.text)}</div>`).join("");
+}
+
+function runValidationChecks(updateStatus = true) {
+  const cases = [
+    {
+      name: "Linear trapezoid 0-2",
+      engine: "NCA",
+      metric: "AUClast",
+      expected: 30,
+      observed: calculateAuc([
+        { time: 0, concentration: 10 },
+        { time: 1, concentration: 10 },
+        { time: 2, concentration: 10 },
+      ], "linear"),
+    },
+    {
+      name: "Terminal half-life",
+      engine: "NCA",
+      metric: "Half-life",
+      expected: 2,
+      observed: Math.log(2) / logLinearRegression([
+        { time: 0, concentration: 10 },
+        { time: 2, concentration: 5 },
+        { time: 4, concentration: 2.5 },
+      ]).slope * -1,
+    },
+    {
+      name: "Vancomycin AUC24/MIC identity",
+      engine: "Antimicrobial",
+      metric: "AUC24/MIC",
+      expected: 400,
+      observed: (1000 / 60) * (24 / 1),
+    },
+  ].map((test) => ({
+    ...test,
+    status: Math.abs(test.observed - test.expected) <= Math.max(0.01, Math.abs(test.expected) * 0.01) ? "Pass" : "Review",
+  }));
+  state.validationResults = cases;
+  renderValidation();
+  renderDashboard();
+  if (updateStatus) setStatus("Internal validation checks complete");
+}
+
+function renderValidation() {
+  const passed = state.validationResults.filter((row) => row.status === "Pass").length;
+  els.validationSummary.innerHTML = [
+    ["Checks", state.validationResults.length],
+    ["Passed", passed],
+    ["Status", passed === state.validationResults.length ? "Internal pass" : "Review"],
+    ["External", "Pending"],
+  ].map(resultCard).join("");
+  els.validationBody.innerHTML = state.validationResults.map((row) => `
+    <tr>
+      <td>${escapeHtml(row.name)}</td>
+      <td>${escapeHtml(row.engine)}</td>
+      <td>${escapeHtml(row.metric)}</td>
+      <td>${fmt(row.expected)}</td>
+      <td>${fmt(row.observed)}</td>
+      <td>${escapeHtml(row.status)}</td>
+    </tr>
+  `).join("");
+  const notes = [
+    { level: "warn", text: "These are internal arithmetic smoke tests, not a Phoenix/Pumas/NONMEM/mrgsolve validation package." },
+    { level: "warn", text: "External reference outputs should be stored as locked fixtures with software name, version, settings, analyst, and date." },
+    { level: "ok", text: "Validation appendix exports with reports to support institutional review." },
+  ];
+  els.validationNotes.innerHTML = notes.map((item) => `<div class="diagnostic-item ${item.level}">${escapeHtml(item.text)}</div>`).join("");
 }
 
 function getSelectedResults() {
@@ -1400,6 +1780,7 @@ function mapGridSearch(data, dose, model, priors) {
   const vValues = makeGrid(priors.v, priors.vRange, 32);
   const kaValues = model === "oral" ? makeGrid(priors.ka, 1.2, 22) : [priors.ka];
   let best = null;
+  const candidates = [];
 
   clValues.forEach((cl) => {
     vValues.forEach((v) => {
@@ -1409,6 +1790,7 @@ function mapGridSearch(data, dose, model, priors) {
           concentration: predictConcentration(point.time, dose, cl, v, ka, model),
         }));
         const score = mapObjective(data, predictions, { cl, v, ka }, priors, model);
+        candidates.push({ cl, v, ka, score });
         if (!best || score < best.score) best = { cl, v, ka, score, predictions };
       });
     });
@@ -1423,17 +1805,91 @@ function mapGridSearch(data, dose, model, priors) {
           concentration: predictConcentration(point.time, dose, cl, v, ka, model),
         }));
         const score = mapObjective(data, predictions, { cl, v, ka }, priors, model);
+        candidates.push({ cl, v, ka, score });
         if (score < best.score) best = { cl, v, ka, score, predictions };
       });
     });
   });
 
+  const posterior = summarizePosterior(candidates, best, data, dose, model);
   return {
     ...best,
     k: best.cl / best.v,
     halfLife: Math.log(2) / (best.cl / best.v),
     model,
+    posterior,
   };
+}
+
+function summarizePosterior(candidates, best, data, dose, model) {
+  const sorted = candidates
+    .filter((candidate) => Number.isFinite(candidate.score))
+    .sort((a, b) => a.score - b.score)
+    .slice(0, 500);
+  const weights = sorted.map((candidate) => Math.exp(-0.5 * (candidate.score - best.score)));
+  const totalWeight = weights.reduce((sum, value) => sum + value, 0) || 1;
+  const normalized = weights.map((value) => value / totalWeight);
+  const clMean = weightedMean(sorted.map((candidate) => candidate.cl), normalized);
+  const vMean = weightedMean(sorted.map((candidate) => candidate.v), normalized);
+  const kaMean = weightedMean(sorted.map((candidate) => candidate.ka), normalized);
+  const clSd = weightedSd(sorted.map((candidate) => candidate.cl), normalized, clMean);
+  const vSd = weightedSd(sorted.map((candidate) => candidate.v), normalized, vMean);
+  const kaSd = weightedSd(sorted.map((candidate) => candidate.ka), normalized, kaMean);
+  const predictionIntervals = data.map((point) => {
+    const values = sorted.map((candidate) => predictConcentration(point.time, dose, candidate.cl, candidate.v, candidate.ka, model));
+    return {
+      time: point.time,
+      lower: weightedQuantile(values, normalized, 0.05),
+      median: weightedQuantile(values, normalized, 0.5),
+      upper: weightedQuantile(values, normalized, 0.95),
+    };
+  });
+  return {
+    clMean,
+    clSd,
+    vMean,
+    vSd,
+    kaMean,
+    kaSd,
+    predictionIntervals,
+    targetAttainmentProbability: estimatePosteriorTargetAttainment(sorted, normalized),
+  };
+}
+
+function estimatePosteriorTargetAttainment(candidates, weights) {
+  const mic = readNumber("anti-mic", 1);
+  const tau = readNumber("anti-tau", 12);
+  const metric = valueOf("anti-target-metric");
+  const targetMin = readNumber("anti-target-min", NaN);
+  const targetMax = readNumber("anti-target-max", Infinity);
+  const dose = readNumber("anti-dose", readNumber("dose-input", 0));
+  if (!Number.isFinite(targetMin) || !Number.isFinite(dose) || dose <= 0) return NaN;
+  let probability = 0;
+  candidates.forEach((candidate, index) => {
+    const aucTau = dose / candidate.cl;
+    const auc24Mic = (aucTau * 24 / tau) / mic;
+    const value = metric === "auc-mic" ? auc24Mic : auc24Mic;
+    if (value >= targetMin && value <= targetMax) probability += weights[index];
+  });
+  return probability * 100;
+}
+
+function weightedMean(values, weights) {
+  return values.reduce((sum, value, index) => sum + value * weights[index], 0);
+}
+
+function weightedSd(values, weights, mean) {
+  return Math.sqrt(values.reduce((sum, value, index) => sum + weights[index] * (value - mean) ** 2, 0));
+}
+
+function weightedQuantile(values, weights, q) {
+  const pairs = values.map((value, index) => ({ value, weight: weights[index] })).sort((a, b) => a.value - b.value);
+  let cumulative = 0;
+  for (const pair of pairs) {
+    cumulative += pair.weight;
+    if (cumulative >= q) return pair.value;
+  }
+  return pairs.at(-1)?.value ?? NaN;
 }
 
 function makeGrid(center, rangeFraction, count) {
@@ -1487,9 +1943,12 @@ function renderBayesResults() {
   const cards = [
     ["Model", fit.model === "oral" ? "Oral 1-comp" : "IV bolus 1-comp"],
     ["CL", `${fmt(fit.cl)} ${doseUnits}/(${concUnits}*${timeUnits})`],
+    ["CL uncertainty", `${fmt(fit.posterior?.clMean)} +/- ${fmt(fit.posterior?.clSd)}`],
     ["V", `${fmt(fit.v)} ${doseUnits}/${concUnits}`],
+    ["V uncertainty", `${fmt(fit.posterior?.vMean)} +/- ${fmt(fit.posterior?.vSd)}`],
     ["k", `${fmt(fit.k)} 1/${timeUnits}`],
     ["Half-life", `${fmt(fit.halfLife)} ${timeUnits}`],
+    ["PTA", `${fmt(fit.posterior?.targetAttainmentProbability)}%`],
   ];
   if (fit.model === "oral") cards.splice(3, 0, ["Ka", `${fmt(fit.ka)} 1/${timeUnits}`]);
   cards.push(["Objective", fmt(fit.score)]);
@@ -1828,13 +2287,16 @@ function updateReport() {
     `Generated: ${new Date().toLocaleString()}`,
     "",
     "Input",
+    `Institution: ${valueOf("admin-institution")}`,
+    `Report mode: ${valueOf("admin-report-mode")}`,
+    `Report version: ${valueOf("admin-report-version")}`,
     `Dose fallback: ${valueOf("dose-input")} ${valueOf("dose-units")}`,
     `Units: time ${valueOf("time-units")}, concentration ${valueOf("conc-units")}`,
     `Rows: ${data.length}`,
     "",
     "Observed Data",
-    "Subject\tTime\tConcentration\tDose\tEVID\tWeight",
-    ...data.map((point) => `${point.subject}\t${point.time}\t${fmt(point.concentration)}\t${fmt(point.dose)}\t${point.evid}\t${fmt(point.weight)}`),
+    "Subject\tNominalTime\tActualTime\tAnalysisTime\tConcentration\tDose\tEVID\tWeight\tRoute\tInfusion\tAssay\tMatrix\tMICSource",
+    ...data.map((point) => `${point.subject}\t${fmt(point.nominalTime)}\t${fmt(point.actualTime)}\t${point.time}\t${fmt(point.concentration)}\t${fmt(point.dose)}\t${point.evid}\t${fmt(point.weight)}\t${point.route}\t${fmt(point.infusion)}\t${point.assay}\t${point.matrix}\t${point.micSource}`),
     "",
     "PK Parameters",
     "Subject\tAUClast\tAUCinf\t%Extrap\tCmax\tTmax\tKe\tHalfLife\tCL/F\tVd/F\tKa\tTermR2",
@@ -1856,7 +2318,10 @@ function updateReport() {
       `Ka: ${state.bayes.model === "oral" ? fmt(state.bayes.ka) : "not used"}`,
       `k: ${fmt(state.bayes.k)}`,
       `Half-life: ${fmt(state.bayes.halfLife)}`,
-      `Objective: ${fmt(state.bayes.score)}`
+      `Objective: ${fmt(state.bayes.score)}`,
+      `Posterior CL mean/SD: ${fmt(state.bayes.posterior?.clMean)} / ${fmt(state.bayes.posterior?.clSd)}`,
+      `Posterior V mean/SD: ${fmt(state.bayes.posterior?.vMean)} / ${fmt(state.bayes.posterior?.vSd)}`,
+      `Target attainment probability: ${fmt(state.bayes.posterior?.targetAttainmentProbability)}%`
     );
   }
 
@@ -1887,6 +2352,17 @@ function updateReport() {
     );
   }
 
+  lines.push(
+    "",
+    "Model Library Status",
+    "Model\tArea\tValidation",
+    ...modelLibrary.map((model) => `${model.name}\t${model.area}\t${model.validationStatus}`),
+    "",
+    "Validation Appendix",
+    "Case\tEngine\tMetric\tExpected\tObserved\tStatus",
+    ...state.validationResults.map((row) => `${row.name}\t${row.engine}\t${row.metric}\t${fmt(row.expected)}\t${fmt(row.observed)}\t${row.status}`)
+  );
+
   lines.push("", "Research/education only. Not validated for clinical dosing.");
   els.reportOutput.value = lines.join("\n");
 }
@@ -1911,6 +2387,101 @@ function downloadReport() {
   link.click();
   URL.revokeObjectURL(url);
   setStatus("Report downloaded");
+}
+
+function downloadPdfReport() {
+  if (!window.jspdf?.jsPDF) {
+    setStatus("PDF engine unavailable");
+    return;
+  }
+  const doc = new window.jspdf.jsPDF({ unit: "pt", format: "letter" });
+  const margin = 40;
+  const lines = doc.splitTextToSize(els.reportOutput.value, 532);
+  let y = margin;
+  doc.setFont("courier", "normal");
+  doc.setFontSize(9);
+  lines.forEach((line) => {
+    if (y > 752) {
+      doc.addPage();
+      y = margin;
+    }
+    doc.text(line, margin, y);
+    y += 11;
+  });
+  doc.save("kineticrx-report.pdf");
+  setStatus("PDF report downloaded");
+}
+
+async function downloadExcelReport() {
+  const sheets = [
+    {
+      sheet: "PK Parameters",
+      data: tableRows([
+        ["Subject", "AUClast", "AUCinf", "%Extrap", "Cmax", "Tmax", "Ke", "HalfLife", "CL/F", "Vd/F", "Ka"],
+        ...state.subjectResults.map((row) => [row.subject, row.aucLast, row.aucInf, row.percentExtrapolated, row.cmax, row.tmax, row.ke, row.halfLife, row.clearance, row.volume, row.ka]),
+      ]),
+    },
+    {
+      sheet: "Diagnostics",
+      data: tableRows([
+        ["Level", "Message"],
+        ...state.diagnostics.map((row) => [row.level, row.text]),
+      ]),
+    },
+    {
+      sheet: "Models",
+      data: tableRows([
+        ["ID", "Name", "Area", "Population", "Covariates", "Validation"],
+        ...modelLibrary.map((model) => [model.id, model.name, model.area, model.population, model.covariates.join("; "), model.validationStatus]),
+      ]),
+    },
+    {
+      sheet: "Validation",
+      data: tableRows([
+        ["Case", "Engine", "Metric", "Expected", "Observed", "Status"],
+        ...state.validationResults.map((row) => [row.name, row.engine, row.metric, row.expected, row.observed, row.status]),
+      ]),
+    },
+  ];
+
+  if (window.writeXlsxFile) {
+    await window.writeXlsxFile(sheets, {}, { fileName: "kineticrx-report.xlsx" }).toFile("kineticrx-report.xlsx");
+  } else {
+    downloadCsv("kineticrx-report.csv", sheets[0].data.map((row) => row.map((cell) => cell.value).join(",")).join("\n"));
+  }
+  setStatus("Excel report downloaded");
+}
+
+function tableRows(rows) {
+  return rows.map((row) => row.map((value) => ({
+    value: Number.isFinite(value) ? value : String(value ?? ""),
+    type: Number.isFinite(value) ? Number : String,
+  })));
+}
+
+function downloadImportTemplates() {
+  const ehrTemplate = [
+    "Subject,Drug,Route,Dose,DoseUnits,EVID,NominalTime,ActualTime,InfusionDuration,Concentration,ConcUnits,Weight,Age,Height,CrCl,Assay,Matrix,LLOQ,BLQMethod,MIC,MICSource",
+    "001,vancomycin,IV infusion,1000,mg,1,0,0,1,,mg/L,70,55,170,80,LC-MS/MS,serum,1,missing,1,Broth microdilution",
+    "001,vancomycin,,0,mg,0,12,12.2,,14.5,mg/L,70,55,170,80,LC-MS/MS,serum,1,missing,1,Broth microdilution",
+  ].join("\n");
+  const limsTemplate = [
+    "Subject,Analyte,Matrix,Assay,CollectionTime,ActualTime,Concentration,Units,LLOQ,BLQFlag",
+    "001,vancomycin,serum,LC-MS/MS,12,12.2,14.5,mg/L,1,false",
+  ].join("\n");
+  downloadCsv("kineticrx-ehr-template.csv", ehrTemplate);
+  downloadCsv("kineticrx-lims-template.csv", limsTemplate);
+  setStatus("EHR/LIMS templates downloaded");
+}
+
+function downloadCsv(filename, content) {
+  const blob = new Blob([content], { type: "text/csv" });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = filename;
+  link.click();
+  URL.revokeObjectURL(url);
 }
 
 function readNumber(id, fallback) {

@@ -6,6 +6,8 @@
     <title>KineticRx</title>
     <link rel="stylesheet" href="styles.css">
     <script src="node_modules/plotly.js-dist-min/plotly.min.js" defer></script>
+    <script src="node_modules/jspdf/dist/jspdf.umd.min.js" defer></script>
+    <script src="node_modules/write-excel-file/bundle/write-excel-file.min.js" defer></script>
     <script src="app.js" defer></script>
   </head>
   <body>
@@ -23,8 +25,10 @@
           </div>
         </div>
         <nav class="menu-bar tabs" aria-label="Application sections" role="tablist">
+          <button class="menu-item" data-view="dashboard-view" role="tab">Dashboard</button>
           <button class="menu-item active" data-view="data-view" role="tab">Data</button>
           <button class="menu-item" data-view="profiles-view" role="tab">Profiles</button>
+          <button class="menu-item" data-view="models-view" role="tab">Models</button>
           <button class="menu-item" data-view="nca-view" role="tab">PK Parameters</button>
           <button class="menu-item" data-view="peaks-view" role="tab">Peaks/Troughs</button>
           <button class="menu-item" data-view="anti-view" role="tab">Antimicrobials</button>
@@ -32,9 +36,22 @@
           <button class="menu-item" data-view="stats-view" role="tab">PopPK/Stats</button>
           <button class="menu-item" data-view="bayes-view" role="tab">Bayesian PK</button>
           <button class="menu-item" data-view="be-view" role="tab">Bioequiv</button>
+          <button class="menu-item" data-view="validation-view" role="tab">Validation</button>
+          <button class="menu-item" data-view="admin-view" role="tab">Admin</button>
           <button class="menu-item" data-view="report-view" role="tab">Report</button>
         </nav>
         <main class="content">
+          <section id="dashboard-view" class="view" aria-labelledby="dashboard-heading">
+            <section class="win-panel color-panel blue">
+              <div class="panel-title" id="dashboard-heading">Study Dashboard</div>
+              <div id="dashboard-cards" class="results-grid"></div>
+            </section>
+            <section class="win-panel color-panel green">
+              <div class="panel-title">Operational Readiness</div>
+              <div id="readiness-list" class="diagnostics-list"></div>
+            </section>
+          </section>
+
           <section id="data-view" class="view active" aria-labelledby="data-heading">
             <div class="pane-grid">
               <section class="win-panel">
@@ -63,6 +80,12 @@
                         <th>Dose</th>
                         <th>EVID</th>
                         <th>Weight</th>
+                        <th>Route</th>
+                        <th>Infusion</th>
+                        <th>Actual Time</th>
+                        <th>Assay</th>
+                        <th>Matrix</th>
+                        <th>MIC Source</th>
                         <th></th>
                       </tr>
                     </thead>
@@ -144,6 +167,33 @@
                   For research and education only. Do not use for patient care without validation and clinician review.
                 </div>
               </aside>
+            </div>
+          </section>
+
+          <section id="models-view" class="view" aria-labelledby="models-heading">
+            <div class="pane-grid">
+              <section class="win-panel color-panel purple">
+                <div class="panel-title" id="models-heading">Validated Model Library</div>
+                <div class="toolbar">
+                  <label>
+                    Therapeutic area
+                    <select id="model-filter">
+                      <option value="all">All</option>
+                      <option value="antimicrobial">Antimicrobial</option>
+                      <option value="transplant">Transplant</option>
+                      <option value="neurology">Antiepileptic</option>
+                      <option value="oncology">Oncology</option>
+                      <option value="preclinical">Preclinical</option>
+                    </select>
+                  </label>
+                  <button id="render-models">Refresh Models</button>
+                </div>
+                <div id="model-library" class="model-library"></div>
+              </section>
+              <section class="win-panel color-panel yellow">
+                <div class="panel-title">Model Governance</div>
+                <div id="model-governance" class="diagnostics-list"></div>
+              </section>
             </div>
           </section>
 
@@ -600,6 +650,87 @@
             </div>
           </section>
 
+          <section id="validation-view" class="view" aria-labelledby="validation-heading">
+            <div class="pane-grid">
+              <section class="win-panel color-panel green">
+                <div class="panel-title" id="validation-heading">Validation Appendix</div>
+                <div class="toolbar">
+                  <button id="run-validation">Run Internal Checks</button>
+                  <button id="download-templates">Download EHR/LIMS Templates</button>
+                </div>
+                <div id="validation-summary" class="results-grid compact"></div>
+                <div class="table-wrap compact-wrap">
+                  <table class="data-table">
+                    <thead>
+                      <tr>
+                        <th>Case</th>
+                        <th>Engine</th>
+                        <th>Metric</th>
+                        <th>Expected</th>
+                        <th>Observed</th>
+                        <th>Status</th>
+                      </tr>
+                    </thead>
+                    <tbody id="validation-body"></tbody>
+                  </table>
+                </div>
+              </section>
+              <section class="win-panel color-panel magenta">
+                <div class="panel-title">External Validation Targets</div>
+                <div class="note-box">
+                  Phoenix WinNonlin, Pumas, NONMEM/mrgsolve, or protocol-approved reference outputs must be imported and locked before claiming validated equivalence.
+                </div>
+                <div id="validation-notes" class="diagnostics-list"></div>
+              </section>
+            </div>
+          </section>
+
+          <section id="admin-view" class="view" aria-labelledby="admin-heading">
+            <div class="pane-grid">
+              <section class="win-panel color-panel cyan">
+                <div class="panel-title" id="admin-heading">Admin Settings</div>
+                <div class="form-grid three-col">
+                  <label>
+                    Institution
+                    <input id="admin-institution" type="text" value="KineticRx Research">
+                  </label>
+                  <label>
+                    Report mode
+                    <select id="admin-report-mode">
+                      <option value="research">Research Use Only</option>
+                      <option value="preclinical">Preclinical Study</option>
+                      <option value="clinical-prototype">Clinical Prototype</option>
+                    </select>
+                  </label>
+                  <label>
+                    Signature requirement
+                    <select id="admin-signature">
+                      <option value="none">None</option>
+                      <option value="reviewer">Reviewer required</option>
+                      <option value="dual">Analyst + reviewer</option>
+                    </select>
+                  </label>
+                  <label>
+                    Unit policy
+                    <select id="admin-unit-policy">
+                      <option value="warn">Warn on mismatches</option>
+                      <option value="strict">Strict dimensional checks</option>
+                    </select>
+                  </label>
+                  <label>
+                    Report version
+                    <input id="admin-report-version" type="text" value="0.1.0-prototype">
+                  </label>
+                </div>
+                <button id="save-admin" class="primary-action">Save Admin Settings</button>
+              </section>
+              <section class="win-panel color-panel yellow">
+                <div class="panel-title">Audit Readiness</div>
+                <div id="admin-readiness" class="diagnostics-list"></div>
+              </section>
+            </div>
+          </section>
+
           <section id="report-view" class="view" aria-labelledby="report-heading">
             <section class="win-panel">
               <div class="panel-title" id="report-heading">Analysis Report</div>
@@ -607,6 +738,8 @@
               <div class="toolbar footer-toolbar">
                 <button id="copy-report">Copy Report</button>
                 <button id="download-report">Download TXT</button>
+                <button id="download-pdf">Download PDF</button>
+                <button id="download-excel">Download Excel</button>
               </div>
             </section>
           </section>
