@@ -1,0 +1,621 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>KineticRx</title>
+    <link rel="stylesheet" href="styles.css">
+    <script src="node_modules/plotly.js-dist-min/plotly.min.js" defer></script>
+    <script src="app.js" defer></script>
+  </head>
+  <body>
+    <div class="desktop">
+      <header class="app-window main-window">
+        <div class="title-bar">
+          <div class="title-left">
+            <span class="title-icon">Rx</span>
+            <span>KineticRx - Pharmacokinetic Workbench</span>
+          </div>
+          <div class="window-buttons" aria-hidden="true">
+            <span></span>
+            <span></span>
+            <span></span>
+          </div>
+        </div>
+        <nav class="menu-bar tabs" aria-label="Application sections" role="tablist">
+          <button class="menu-item active" data-view="data-view" role="tab">Data</button>
+          <button class="menu-item" data-view="profiles-view" role="tab">Profiles</button>
+          <button class="menu-item" data-view="nca-view" role="tab">PK Parameters</button>
+          <button class="menu-item" data-view="peaks-view" role="tab">Peaks/Troughs</button>
+          <button class="menu-item" data-view="anti-view" role="tab">Antimicrobials</button>
+          <button class="menu-item" data-view="dose-view" role="tab">Dose Tools</button>
+          <button class="menu-item" data-view="stats-view" role="tab">PopPK/Stats</button>
+          <button class="menu-item" data-view="bayes-view" role="tab">Bayesian PK</button>
+          <button class="menu-item" data-view="be-view" role="tab">Bioequiv</button>
+          <button class="menu-item" data-view="report-view" role="tab">Report</button>
+        </nav>
+        <main class="content">
+          <section id="data-view" class="view active" aria-labelledby="data-heading">
+            <div class="pane-grid">
+              <section class="win-panel">
+                <div class="panel-title" id="data-heading">Concentration vs Time Data</div>
+                <div class="toolbar">
+                  <label class="file-button">
+                    <input id="file-input" type="file" accept=".xlsx,.csv,.tsv">
+                    Upload XLSX/CSV
+                  </label>
+                  <button id="add-row">Add Row</button>
+                  <select id="demo-select" aria-label="Demo dataset">
+                    <option value="single">Single-dose demo</option>
+                    <option value="theophylline">Theophylline demo</option>
+                    <option value="multipleIv">Multiple IV bolus demo</option>
+                  </select>
+                  <button id="load-demo">Load Demo</button>
+                  <button id="clear-data">Clear</button>
+                </div>
+                <div class="table-wrap">
+                  <table class="data-table">
+                    <thead>
+                      <tr>
+                        <th>Subject</th>
+                        <th>Time</th>
+                        <th>Concentration</th>
+                        <th>Dose</th>
+                        <th>EVID</th>
+                        <th>Weight</th>
+                        <th></th>
+                      </tr>
+                    </thead>
+                    <tbody id="data-body"></tbody>
+                  </table>
+                </div>
+                <p class="status-line" id="file-status">Enter values manually or upload an XLSX, CSV, or TSV file with time and concentration columns.</p>
+              </section>
+
+              <aside class="win-panel">
+                <div class="panel-title">Study Settings</div>
+                <div class="form-grid">
+                  <label>
+                    Dose
+                    <input id="dose-input" type="number" min="0" step="any" value="1000">
+                  </label>
+                  <label>
+                    Dose units
+                    <input id="dose-units" type="text" value="mg">
+                  </label>
+                  <label>
+                    Time units
+                    <input id="time-units" type="text" value="hr">
+                  </label>
+                  <label>
+                    Concentration units
+                    <input id="conc-units" type="text" value="mg/L">
+                  </label>
+                  <label>
+                    Terminal points
+                    <input id="terminal-points" type="number" min="3" max="8" step="1" value="3">
+                  </label>
+                  <label>
+                    Terminal selection
+                    <select id="terminal-mode">
+                      <option value="best">Best adjusted R2</option>
+                      <option value="last">Last N points</option>
+                      <option value="start">After start time</option>
+                    </select>
+                  </label>
+                  <label>
+                    Terminal start
+                    <input id="terminal-start" type="number" min="0" step="any" value="0">
+                  </label>
+                  <label>
+                    AUC method
+                    <select id="auc-method">
+                      <option value="lin-up-log-down">Linear up / log down</option>
+                      <option value="linear">Linear trapezoidal</option>
+                    </select>
+                  </label>
+                  <label>
+                    BLQ handling
+                    <select id="blq-method">
+                      <option value="missing">Treat as missing</option>
+                      <option value="zero">Treat as zero</option>
+                      <option value="half-lloq">Use LLOQ / 2</option>
+                    </select>
+                  </label>
+                  <label>
+                    LLOQ
+                    <input id="lloq-input" type="number" min="0" step="any" value="0">
+                  </label>
+                  <label>
+                    Administration
+                    <select id="admin-type">
+                      <option value="oral">Oral / extravascular</option>
+                      <option value="iv">IV bolus</option>
+                      <option value="multiple-iv">Multiple IV bolus</option>
+                    </select>
+                  </label>
+                  <label>
+                    Bioavailability F
+                    <input id="bioavailability" type="number" min="0.001" max="1" step="any" value="1">
+                  </label>
+                </div>
+                <button id="run-analysis" class="primary-action">Run Analysis</button>
+                <div class="note-box">
+                  For research and education only. Do not use for patient care without validation and clinician review.
+                </div>
+              </aside>
+            </div>
+          </section>
+
+          <section id="profiles-view" class="view" aria-labelledby="profiles-heading">
+            <div class="pane-grid">
+              <section class="win-panel color-panel cyan">
+                <div class="panel-title" id="profiles-heading">Subject Profiles</div>
+                <div class="form-grid three-col">
+                  <label>
+                    Profile
+                    <select id="profile-select"></select>
+                  </label>
+                  <label>
+                    Profile name
+                    <input id="profile-name" type="text" value="Subject 1">
+                  </label>
+                  <label>
+                    Subject ID
+                    <input id="profile-subject" type="text" value="1">
+                  </label>
+                  <label>
+                    Species
+                    <select id="profile-species">
+                      <option value="human">Human</option>
+                      <option value="mouse">Mouse</option>
+                      <option value="rat">Rat</option>
+                      <option value="rabbit">Rabbit</option>
+                      <option value="dog">Dog</option>
+                      <option value="monkey">Monkey</option>
+                    </select>
+                  </label>
+                  <label>
+                    Sex
+                    <select id="profile-sex">
+                      <option value="">Unknown</option>
+                      <option value="female">Female</option>
+                      <option value="male">Male</option>
+                    </select>
+                  </label>
+                  <label>
+                    Age
+                    <input id="profile-age" type="number" min="0" step="any">
+                  </label>
+                  <label>
+                    Weight kg
+                    <input id="profile-weight" type="number" min="0" step="any">
+                  </label>
+                  <label>
+                    Height cm
+                    <input id="profile-height" type="number" min="0" step="any">
+                  </label>
+                  <label>
+                    CrCl mL/min
+                    <input id="profile-crcl" type="number" min="0" step="any">
+                  </label>
+                </div>
+                <label>
+                  Notes
+                  <textarea id="profile-notes" spellcheck="false"></textarea>
+                </label>
+                <div class="toolbar footer-toolbar">
+                  <button id="new-profile">New</button>
+                  <button id="save-profile">Save Current Data to Profile</button>
+                  <button id="load-profile">Load Profile Data</button>
+                  <button id="append-profile">Append Profile Data</button>
+                  <button id="delete-profile">Delete</button>
+                </div>
+              </section>
+              <section class="win-panel color-panel yellow">
+                <div class="panel-title">Profile Snapshot</div>
+                <div id="profile-summary" class="results-grid compact"></div>
+                <div class="note-box">Profiles are stored locally in this desktop app. They are useful for study workflow prototyping, not a compliant clinical database.</div>
+              </section>
+            </div>
+          </section>
+
+          <section id="nca-view" class="view" aria-labelledby="nca-heading">
+            <section class="win-panel">
+              <div class="panel-title" id="nca-heading">Noncompartmental PK Results</div>
+              <div class="toolbar subject-toolbar">
+                <label>
+                  Subject
+                  <select id="subject-select"></select>
+                </label>
+              </div>
+              <div id="nca-results" class="results-grid"></div>
+              <div class="table-wrap compact-wrap">
+                <table class="data-table">
+                  <thead>
+                    <tr>
+                      <th>Subject</th>
+                      <th>AUC</th>
+                      <th>Cmax</th>
+                      <th>Tmax</th>
+                      <th>Ke</th>
+                      <th>Half-life</th>
+                      <th>AUCinf</th>
+                      <th>%Extrap</th>
+                      <th>CL/F</th>
+                      <th>Vd/F</th>
+                      <th>Ka</th>
+                      <th>Term R2</th>
+                    </tr>
+                  </thead>
+                  <tbody id="pk-table-body"></tbody>
+                </table>
+              </div>
+            </section>
+            <section class="win-panel">
+              <div class="panel-title">Profile Plot</div>
+              <div class="toolbar plot-toolbar">
+                <label>
+                  Y axis
+                  <select id="plot-scale">
+                    <option value="linear">Linear</option>
+                    <option value="log">Semi-log</option>
+                  </select>
+                </label>
+                <button id="redraw-plot">Redraw Plot</button>
+              </div>
+              <canvas id="pk-chart" width="980" height="360" aria-label="Concentration time plot"></canvas>
+            </section>
+            <section class="win-panel">
+              <div class="panel-title">Data & Model Diagnostics</div>
+              <div id="diagnostics-list" class="diagnostics-list"></div>
+            </section>
+          </section>
+
+          <section id="peaks-view" class="view" aria-labelledby="peaks-heading">
+            <section class="win-panel">
+              <div class="panel-title" id="peaks-heading">Local Peaks & Troughs</div>
+              <div class="table-wrap">
+                <table class="data-table">
+                  <thead>
+                    <tr>
+                      <th>Subject</th>
+                      <th>Time</th>
+                      <th>Concentration</th>
+                      <th>Type</th>
+                    </tr>
+                  </thead>
+                  <tbody id="peak-table-body"></tbody>
+                </table>
+              </div>
+            </section>
+          </section>
+
+          <section id="anti-view" class="view" aria-labelledby="anti-heading">
+            <div class="pane-grid anti-layout">
+              <section class="win-panel color-panel magenta">
+                <div class="panel-title" id="anti-heading">Antimicrobial PK/PD</div>
+                <div class="form-grid three-col">
+                  <label>
+                    Agent group
+                    <select id="anti-drug">
+                      <option value="vancomycin">Vancomycin</option>
+                      <option value="aminoglycoside">Aminoglycoside</option>
+                      <option value="beta-lactam">Beta-lactam / time-dependent</option>
+                    </select>
+                  </label>
+                  <label>
+                    Subject
+                    <select id="anti-subject"></select>
+                  </label>
+                  <label>
+                    MIC mg/L
+                    <input id="anti-mic" type="number" min="0.001" step="any" value="1">
+                  </label>
+                  <label>
+                    Dose mg
+                    <input id="anti-dose" type="number" min="0" step="any" value="1000">
+                  </label>
+                  <label>
+                    Interval h
+                    <input id="anti-tau" type="number" min="0.1" step="any" value="12">
+                  </label>
+                  <label>
+                    Infusion h
+                    <input id="anti-infusion" type="number" min="0.01" step="any" value="1">
+                  </label>
+                  <label>
+                    Protein binding %
+                    <input id="anti-binding" type="number" min="0" max="99" step="any" value="50">
+                  </label>
+                  <label>
+                    Target metric
+                    <select id="anti-target-metric">
+                      <option value="auc-mic">AUC24/MIC</option>
+                      <option value="cmax-mic">Cmax/MIC</option>
+                      <option value="ft-mic">Free %T>MIC</option>
+                    </select>
+                  </label>
+                  <label>
+                    Target min
+                    <input id="anti-target-min" type="number" min="0" step="any" value="400">
+                  </label>
+                  <label>
+                    Target max
+                    <input id="anti-target-max" type="number" min="0" step="any" value="600">
+                  </label>
+                  <label>
+                    Trough max mg/L
+                    <input id="anti-trough-max" type="number" min="0" step="any" value="20">
+                  </label>
+                </div>
+                <div class="toolbar footer-toolbar">
+                  <button id="anti-defaults">Apply Drug Defaults</button>
+                  <button id="run-anti">Evaluate Regimen</button>
+                </div>
+                <div class="note-box" id="anti-guidance">Vancomycin default: AUC/MIC 400-600 assuming MIC 1 mg/L for serious MRSA infections; evaluate early and validate clinically.</div>
+              </section>
+              <section class="win-panel color-panel green">
+                <div class="panel-title">Target Attainment</div>
+                <div id="anti-results" class="results-grid"></div>
+                <canvas id="anti-chart" width="720" height="320" aria-label="Antimicrobial concentration time plot"></canvas>
+              </section>
+            </div>
+          </section>
+
+          <section id="dose-view" class="view" aria-labelledby="dose-heading">
+            <div class="pane-grid">
+              <section class="win-panel">
+                <div class="panel-title" id="dose-heading">Therapeutic Dose Recommendation</div>
+                <div class="form-grid three-col">
+                  <label>
+                    Therapeutic min
+                    <input id="therapeutic-min" type="number" step="any" value="5">
+                  </label>
+                  <label>
+                    Therapeutic max
+                    <input id="therapeutic-max" type="number" step="any" value="15">
+                  </label>
+                  <label>
+                    Interval tau
+                    <input id="rec-tau" type="number" min="0.1" step="any" value="12">
+                  </label>
+                  <label>
+                    Target metric
+                    <select id="target-metric">
+                      <option value="css">Average Css</option>
+                      <option value="auctau">AUC over tau</option>
+                    </select>
+                  </label>
+                </div>
+                <button id="run-dose-rec" class="primary-action">Calculate Recommended Regimen</button>
+                <div class="table-wrap compact-wrap">
+                  <table class="data-table">
+                    <thead>
+                      <tr>
+                        <th>Subject</th>
+                        <th>CL/F</th>
+                        <th>Target Css</th>
+                        <th>Target AUCtau</th>
+                        <th>Recommended dose</th>
+                        <th>Recommended interval</th>
+                      </tr>
+                    </thead>
+                    <tbody id="dose-rec-body"></tbody>
+                  </table>
+                </div>
+              </section>
+
+              <section class="win-panel">
+                <div class="panel-title">Animal-Human Conversion</div>
+                <div class="form-grid">
+                  <label>
+                    Direction
+                    <select id="conversion-direction">
+                      <option value="animal-human">Animal to human</option>
+                      <option value="human-animal">Human to animal</option>
+                    </select>
+                  </label>
+                  <label>
+                    Species
+                    <select id="conversion-species">
+                      <option value="mouse">Mouse</option>
+                      <option value="rat">Rat</option>
+                      <option value="hamster">Hamster</option>
+                      <option value="guineaPig">Guinea pig</option>
+                      <option value="rabbit">Rabbit</option>
+                      <option value="dog">Dog</option>
+                      <option value="monkey">Monkey</option>
+                    </select>
+                  </label>
+                  <label>
+                    Source dose mg/kg
+                    <input id="source-dose-mgkg" type="number" min="0" step="any" value="10">
+                  </label>
+                  <label>
+                    Human weight kg
+                    <input id="human-weight" type="number" min="0" step="any" value="70">
+                  </label>
+                </div>
+                <button id="run-conversion" class="primary-action">Convert Dose</button>
+                <div id="conversion-results" class="results-grid compact"></div>
+              </section>
+            </div>
+          </section>
+
+          <section id="stats-view" class="view" aria-labelledby="stats-heading">
+            <div class="pane-grid stats-layout">
+              <section class="win-panel color-panel blue">
+                <div class="panel-title" id="stats-heading">Population PK & Statistics</div>
+                <div class="form-grid three-col">
+                  <label>
+                    Summary parameter
+                    <select id="stats-param"></select>
+                  </label>
+                  <label>
+                    X covariate
+                    <select id="stats-x"></select>
+                  </label>
+                  <label>
+                    Y parameter
+                    <select id="stats-y"></select>
+                  </label>
+                  <label>
+                    Z parameter
+                    <select id="stats-z"></select>
+                  </label>
+                  <label>
+                    Literature value
+                    <input id="stats-lit" type="number" step="any" value="0">
+                  </label>
+                </div>
+                <div class="toolbar footer-toolbar">
+                  <button id="run-stats">Run Stats</button>
+                  <button id="draw-3d">Draw 3D Viewer</button>
+                </div>
+                <div id="stats-summary" class="results-grid compact"></div>
+                <div id="stats-test" class="note-box"></div>
+              </section>
+              <section class="win-panel color-panel purple">
+                <div class="panel-title">3D Covariate Viewer</div>
+                <div id="covariate-3d" class="plotly-panel"></div>
+              </section>
+            </div>
+          </section>
+
+          <section id="bayes-view" class="view" aria-labelledby="bayes-heading">
+            <div class="pane-grid bayes-layout">
+              <section class="win-panel">
+                <div class="panel-title" id="bayes-heading">Bayesian PK Model</div>
+                <div class="model-strip">
+                  <label>
+                    Model
+                    <select id="bayes-model">
+                      <option value="iv">One-compartment IV bolus</option>
+                      <option value="oral">One-compartment oral, first-order absorption</option>
+                    </select>
+                  </label>
+                  <button id="fit-bayes" class="primary-action">Fit MAP Estimate</button>
+                </div>
+                <div class="form-grid three-col">
+                  <label>
+                    Prior CL
+                    <input id="prior-cl" type="number" min="0.001" step="any" value="5">
+                  </label>
+                  <label>
+                    CL CV %
+                    <input id="prior-cl-cv" type="number" min="1" step="any" value="30">
+                  </label>
+                  <label>
+                    CL range %
+                    <input id="range-cl" type="number" min="5" max="300" step="5" value="80">
+                  </label>
+                  <label>
+                    Prior V
+                    <input id="prior-v" type="number" min="0.001" step="any" value="50">
+                  </label>
+                  <label>
+                    V CV %
+                    <input id="prior-v-cv" type="number" min="1" step="any" value="30">
+                  </label>
+                  <label>
+                    V range %
+                    <input id="range-v" type="number" min="5" max="300" step="5" value="80">
+                  </label>
+                  <label>
+                    Prior Ka
+                    <input id="prior-ka" type="number" min="0.001" step="any" value="1.2">
+                  </label>
+                  <label>
+                    Ka CV %
+                    <input id="prior-ka-cv" type="number" min="1" step="any" value="50">
+                  </label>
+                  <label>
+                    Residual CV %
+                    <input id="residual-cv" type="number" min="1" step="any" value="20">
+                  </label>
+                </div>
+                <div class="note-box">
+                  This is a transparent starter MAP fitter using log-normal priors and proportional error. Population model selection, covariates, assay handling, and validation still need domain review.
+                </div>
+              </section>
+
+              <section class="win-panel">
+                <div class="panel-title">Bayesian Output</div>
+                <div id="bayes-results" class="results-grid compact"></div>
+                <canvas id="bayes-chart" width="640" height="320" aria-label="Bayesian fitted curve"></canvas>
+              </section>
+            </div>
+          </section>
+
+          <section id="be-view" class="view" aria-labelledby="be-heading">
+            <div class="pane-grid">
+              <section class="win-panel">
+                <div class="panel-title" id="be-heading">Bioequivalence Analysis</div>
+                <div class="toolbar">
+                  <button id="load-be-demo">Load BE Demo</button>
+                  <button id="run-be">Run BE Analysis</button>
+                </div>
+                <div class="form-grid three-col">
+                  <label>
+                    Study design
+                    <select id="be-design">
+                      <option value="crossover">2x2 crossover</option>
+                      <option value="parallel">Parallel</option>
+                    </select>
+                  </label>
+                  <label>
+                    Criteria
+                    <select id="be-criteria">
+                      <option value="standard">Standard 80-125%</option>
+                      <option value="nti">NTI 90-111.11%</option>
+                      <option value="wide">Scaled / wide 75-133.33%</option>
+                    </select>
+                  </label>
+                  <label>
+                    CI level
+                    <input id="be-ci" type="number" min="80" max="99" step="1" value="90">
+                  </label>
+                </div>
+                <textarea id="be-input" spellcheck="false" aria-label="Bioequivalence CSV data"></textarea>
+              </section>
+              <section class="win-panel">
+                <div class="panel-title">BE Results</div>
+                <div id="be-summary" class="results-grid compact"></div>
+                <div class="table-wrap compact-wrap">
+                  <table class="data-table">
+                    <thead>
+                      <tr>
+                        <th>Parameter</th>
+                        <th>GMR %</th>
+                        <th>CI Lower</th>
+                        <th>CI Upper</th>
+                        <th>Conclusion</th>
+                      </tr>
+                    </thead>
+                    <tbody id="be-table-body"></tbody>
+                  </table>
+                </div>
+              </section>
+            </div>
+          </section>
+
+          <section id="report-view" class="view" aria-labelledby="report-heading">
+            <section class="win-panel">
+              <div class="panel-title" id="report-heading">Analysis Report</div>
+              <textarea id="report-output" readonly spellcheck="false"></textarea>
+              <div class="toolbar footer-toolbar">
+                <button id="copy-report">Copy Report</button>
+                <button id="download-report">Download TXT</button>
+              </div>
+            </section>
+          </section>
+        </main>
+        <footer class="statusbar">
+          <span id="status-text">Ready</span>
+          <span>JavaScript PK engine</span>
+        </footer>
+      </header>
+    </div>
+  </body>
+</html>

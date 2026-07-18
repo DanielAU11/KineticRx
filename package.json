@@ -1,0 +1,26 @@
+{
+  "name": "kineticrx",
+  "version": "0.1.0",
+  "description": "Retro Windows 98 pharmacokinetic desktop app.",
+  "main": "main.cjs",
+  "scripts": {
+    "start": "electron .",
+    "check": "node --check main.cjs && node --check preload.cjs && node --check app.js"
+  },
+  "keywords": [
+    "pharmacokinetics",
+    "pk",
+    "electron",
+    "bayesian"
+  ],
+  "author": "",
+  "license": "UNLICENSED",
+  "dependencies": {
+    "jstat": "^1.9.6",
+    "plotly.js-dist-min": "^3.7.0",
+    "read-excel-file": "^9.3.2"
+  },
+  "devDependencies": {
+    "electron": "^43.1.1"
+  }
+}
