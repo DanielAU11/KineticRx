@@ -18,32 +18,53 @@
             <span class="title-icon">Rx</span>
             <span>KineticRx - Pharmacokinetic Workbench</span>
           </div>
-          <div class="window-buttons" aria-hidden="true">
-            <span></span>
-            <span></span>
-            <span></span>
-          </div>
         </div>
         <nav class="menu-bar tabs" aria-label="Application sections" role="tablist">
-          <button class="menu-item" data-view="dashboard-view" role="tab">Dashboard</button>
-          <button class="menu-item active" data-view="data-view" role="tab">Data</button>
-          <button class="menu-item" data-view="profiles-view" role="tab">Profiles</button>
-          <button class="menu-item" data-view="models-view" role="tab">Models</button>
-          <button class="menu-item" data-view="nca-view" role="tab">PK Parameters</button>
-          <button class="menu-item" data-view="peaks-view" role="tab">Peaks/Troughs</button>
-          <button class="menu-item" data-view="anti-view" role="tab">Antimicrobials</button>
-          <button class="menu-item" data-view="dose-view" role="tab">Dose Tools</button>
-          <button class="menu-item" data-view="stats-view" role="tab">PopPK/Stats</button>
-          <button class="menu-item" data-view="bayes-view" role="tab">Bayesian PK</button>
-          <button class="menu-item" data-view="be-view" role="tab">Bioequiv</button>
-          <button class="menu-item" data-view="validation-view" role="tab">Validation</button>
-          <button class="menu-item" data-view="admin-view" role="tab">Admin</button>
-          <button class="menu-item" data-view="report-view" role="tab">Report</button>
+          <div class="menu-group" role="presentation">
+            <div class="menu-group-title">Study Setup</div>
+            <div class="menu-group-items">
+              <button class="menu-item" data-view="dashboard-view" role="tab" aria-selected="false">Dashboard</button>
+              <button class="menu-item active" data-view="data-view" role="tab" aria-selected="true">Data</button>
+              <button class="menu-item" data-view="profiles-view" role="tab" aria-selected="false">Subjects</button>
+              <button class="menu-item" data-view="models-view" role="tab" aria-selected="false">Model Library</button>
+            </div>
+          </div>
+          <div class="menu-group" role="presentation">
+            <div class="menu-group-title">Core PK</div>
+            <div class="menu-group-items">
+              <button class="menu-item" data-view="nca-view" role="tab" aria-selected="false">NCA</button>
+              <button class="menu-item" data-view="peaks-view" role="tab" aria-selected="false">Peaks/Troughs</button>
+              <button class="menu-item" data-view="bayes-view" role="tab" aria-selected="false">Bayesian PK</button>
+              <button class="menu-item" data-view="dose-view" role="tab" aria-selected="false">Dose Tools</button>
+            </div>
+          </div>
+          <div class="menu-group antimicrobial-group" role="presentation">
+            <div class="menu-group-title">Antimicrobial PK/PD</div>
+            <div class="menu-group-items">
+              <button class="menu-item" data-view="anti-view" role="tab" aria-selected="false">Target Attainment</button>
+            </div>
+          </div>
+          <div class="menu-group" role="presentation">
+            <div class="menu-group-title">Statistics</div>
+            <div class="menu-group-items">
+              <button class="menu-item" data-view="stats-view" role="tab" aria-selected="false">PopPK/Stats</button>
+              <button class="menu-item" data-view="be-view" role="tab" aria-selected="false">Bioequivalence</button>
+            </div>
+          </div>
+          <div class="menu-group" role="presentation">
+            <div class="menu-group-title">Governance</div>
+            <div class="menu-group-items">
+              <button class="menu-item" data-view="validation-view" role="tab" aria-selected="false">Validation</button>
+              <button class="menu-item" data-view="admin-view" role="tab" aria-selected="false">Admin</button>
+              <button class="menu-item" data-view="report-view" role="tab" aria-selected="false">Report</button>
+            </div>
+          </div>
         </nav>
         <main class="content">
           <section id="dashboard-view" class="view" aria-labelledby="dashboard-heading">
             <section class="win-panel color-panel blue">
               <div class="panel-title" id="dashboard-heading">Study Dashboard</div>
+              <div class="help-text">Use the dashboard as a quick study-health check. It summarizes whether the dataset is ready for PK interpretation, but diagnostics should still be reviewed before making decisions.</div>
               <div id="dashboard-cards" class="results-grid"></div>
             </section>
             <section class="win-panel color-panel green">
@@ -56,39 +77,43 @@
             <div class="pane-grid">
               <section class="win-panel">
                 <div class="panel-title" id="data-heading">Concentration vs Time Data</div>
+                <div class="help-text">Enter one row per dose or sample. Use Add Dose for administration events and Add Level when a new measured concentration comes back. EVID = 1 means dose, EVID = 0 means observed level. Time fields accept elapsed hours or date/time values such as 2026-07-18T08:00. If Actual Time is hidden, Time is treated as the collection time; if Actual Time is shown and filled, it overrides Time. Edits refresh the graphs and an existing Bayesian fit automatically.</div>
                 <div class="toolbar">
                   <label class="file-button">
                     <input id="file-input" type="file" accept=".xlsx,.csv,.tsv">
                     Upload XLSX/CSV
                   </label>
-                  <button id="add-row">Add Row</button>
-                  <select id="demo-select" aria-label="Demo dataset">
-                    <option value="single">Single-dose demo</option>
-                    <option value="theophylline">Theophylline demo</option>
-                    <option value="multipleIv">Multiple IV bolus demo</option>
-                  </select>
-                  <button id="load-demo">Load Demo</button>
+                  <button id="add-dose-row">Add Dose</button>
+                  <button id="add-level-row">Add Level</button>
+                  <label class="inline-control">
+                    General PK demo
+                    <select id="pk-demo-select" aria-label="General PK demo dataset">
+                      <option value="indomethacinIv">Indomethacin IV real dataset</option>
+                      <option value="theophylline">Theophylline real dataset</option>
+                    </select>
+                  </label>
+                  <button id="load-pk-demo">Load PK Demo</button>
+                  <label class="inline-control">
+                    Antimicrobial TDM case
+                    <select id="anti-demo-select" aria-label="Antimicrobial TDM demo dataset">
+                      <option value="vancomycinTdm">Vancomycin TDM teaching case</option>
+                      <option value="gentamicinHartford">Gentamicin nomogram teaching case</option>
+                      <option value="tobramycinExtended">Tobramycin extended-interval teaching case</option>
+                      <option value="amikacinExtended">Amikacin extended-interval teaching case</option>
+                    </select>
+                  </label>
+                  <button id="load-anti-demo">Load Antimicrobial Case</button>
+                  <button id="create-profile-from-data">Create Subject Profile</button>
                   <button id="clear-data">Clear</button>
                 </div>
+                <details class="column-manager">
+                  <summary>Expand / compress data columns</summary>
+                  <div class="help-text">Age, Height, and CrCl are clinical covariates used by PopPK/Stats and model cards. Hide columns to compress the table; hidden values stay in the dataset.</div>
+                  <div id="data-column-controls"></div>
+                </details>
                 <div class="table-wrap">
                   <table class="data-table">
-                    <thead>
-                      <tr>
-                        <th>Subject</th>
-                        <th>Time</th>
-                        <th>Concentration</th>
-                        <th>Dose</th>
-                        <th>EVID</th>
-                        <th>Weight</th>
-                        <th>Route</th>
-                        <th>Infusion</th>
-                        <th>Actual Time</th>
-                        <th>Assay</th>
-                        <th>Matrix</th>
-                        <th>MIC Source</th>
-                        <th></th>
-                      </tr>
-                    </thead>
+                    <thead id="data-head"></thead>
                     <tbody id="data-body"></tbody>
                   </table>
                 </div>
@@ -97,6 +122,7 @@
 
               <aside class="win-panel">
                 <div class="panel-title">Study Settings</div>
+                <div class="help-text">These settings control how PK parameters are calculated. When date/time values are entered, KineticRx converts them to elapsed hours from each subject's first timestamp for the math, while plots and tables can still show calendar time.</div>
                 <div class="form-grid">
                   <label>
                     Dose
@@ -128,7 +154,10 @@
                   </label>
                   <label>
                     Terminal start
-                    <input id="terminal-start" type="number" min="0" step="any" value="0">
+                    <div class="date-time-combo">
+                      <input id="terminal-start" type="text" value="0" placeholder="hours or date/time">
+                      <input id="terminal-start-picker" type="datetime-local" aria-label="Pick terminal start date and time">
+                    </div>
                   </label>
                   <label>
                     AUC method
@@ -174,6 +203,7 @@
             <div class="pane-grid">
               <section class="win-panel color-panel purple">
                 <div class="panel-title" id="models-heading">Validated Model Library</div>
+                <div class="help-text">Model cards describe the population, covariates, residual error, assay assumptions, and validation status. A card is not the same as a validated dosing model.</div>
                 <div class="toolbar">
                   <label>
                     Therapeutic area
@@ -201,6 +231,7 @@
             <div class="pane-grid">
               <section class="win-panel color-panel cyan">
                 <div class="panel-title" id="profiles-heading">Subject Profiles</div>
+                <div class="help-text">Profiles live here. Create one by loading or entering data, clicking Create Subject Profile on the Data tab, then pressing Create / Save Profile. Each profile stores demographics, covariates, notes, and the matching subject rows in local desktop storage.</div>
                 <div class="form-grid three-col">
                   <label>
                     Profile
@@ -255,8 +286,8 @@
                   <textarea id="profile-notes" spellcheck="false"></textarea>
                 </label>
                 <div class="toolbar footer-toolbar">
-                  <button id="new-profile">New</button>
-                  <button id="save-profile">Save Current Data to Profile</button>
+                  <button id="new-profile">New Draft</button>
+                  <button id="save-profile">Create / Save Profile</button>
                   <button id="load-profile">Load Profile Data</button>
                   <button id="append-profile">Append Profile Data</button>
                   <button id="delete-profile">Delete</button>
@@ -273,6 +304,7 @@
           <section id="nca-view" class="view" aria-labelledby="nca-heading">
             <section class="win-panel">
               <div class="panel-title" id="nca-heading">Noncompartmental PK Results</div>
+              <div class="help-text">NCA estimates exposure directly from observed data. Cmax and Tmax come from the measured profile, AUC is total exposure, Ke is the terminal elimination slope, and half-life is ln(2)/Ke.</div>
               <div class="toolbar subject-toolbar">
                 <label>
                   Subject
@@ -314,10 +346,11 @@
                 </label>
                 <button id="redraw-plot">Redraw Plot</button>
               </div>
-              <canvas id="pk-chart" width="980" height="360" aria-label="Concentration time plot"></canvas>
+              <div id="pk-chart" class="plotly-panel profile-plot" aria-label="Concentration time plot"></div>
             </section>
             <section class="win-panel">
               <div class="panel-title">Data & Model Diagnostics</div>
+              <div class="help-text">Diagnostics flag conditions that can make PK interpretation unstable, such as too few samples, poor terminal-phase fit, missing dose information, or BLQ handling choices.</div>
               <div id="diagnostics-list" class="diagnostics-list"></div>
             </section>
           </section>
@@ -325,6 +358,7 @@
           <section id="peaks-view" class="view" aria-labelledby="peaks-heading">
             <section class="win-panel">
               <div class="panel-title" id="peaks-heading">Local Peaks & Troughs</div>
+              <div class="help-text">A peak is a local high point and a trough is a local low point. These are screening labels, not a substitute for protocol-defined peak/trough sample timing.</div>
               <div class="table-wrap">
                 <table class="data-table">
                   <thead>
@@ -345,12 +379,15 @@
             <div class="pane-grid anti-layout">
               <section class="win-panel color-panel magenta">
                 <div class="panel-title" id="anti-heading">Antimicrobial PK/PD</div>
+                <div class="help-text">Antimicrobial PK/PD links exposure to microbial susceptibility. Vancomycin uses AUC/MIC, aminoglycosides usually emphasize Cmax/MIC, and beta-lactams usually emphasize free time above MIC.</div>
                 <div class="form-grid three-col">
                   <label>
-                    Agent group
+                    Agent
                     <select id="anti-drug">
                       <option value="vancomycin">Vancomycin</option>
-                      <option value="aminoglycoside">Aminoglycoside</option>
+                      <option value="gentamicin">Gentamicin</option>
+                      <option value="tobramycin">Tobramycin</option>
+                      <option value="amikacin">Amikacin</option>
                       <option value="beta-lactam">Beta-lactam / time-dependent</option>
                     </select>
                   </label>
@@ -373,6 +410,13 @@
                   <label>
                     Infusion h
                     <input id="anti-infusion" type="number" min="0.01" step="any" value="1">
+                  </label>
+                  <label>
+                    Regimen start
+                    <div class="date-time-combo">
+                      <input id="anti-start" type="text" placeholder="date/time or blank for elapsed time">
+                      <input id="anti-start-picker" type="datetime-local" aria-label="Pick antimicrobial regimen start date and time">
+                    </div>
                   </label>
                   <label>
                     Protein binding %
@@ -399,6 +443,41 @@
                     <input id="anti-trough-max" type="number" min="0" step="any" value="20">
                   </label>
                 </div>
+                <section id="amino-nomogram-panel" class="conditional-panel hidden">
+                  <div class="subpanel-title">Aminoglycoside Extended-Interval Nomogram</div>
+                  <div class="help-text">For eligible adult extended-interval aminoglycoside dosing, a single random level drawn 6-14 hours after infusion start can help choose q24h, q36h, or q48h. Use local policy and pharmacy review before clinical use.</div>
+                  <div class="form-grid three-col">
+                    <label>
+                      Dosing weight kg
+                      <input id="amino-weight" type="number" min="0" step="any" value="70">
+                    </label>
+                    <label>
+                      Nomogram dose mg/kg
+                      <input id="amino-mgkg" type="number" min="0" step="any" value="7">
+                    </label>
+                    <label>
+                      Random level mg/L
+                      <input id="amino-level" type="number" min="0" step="any">
+                    </label>
+                    <label>
+                      Hours after infusion start
+                      <input id="amino-hours" type="number" min="0" step="any">
+                    </label>
+                    <label>
+                      Nomogram method
+                      <select id="amino-nomogram">
+                        <option value="auto">Auto by drug</option>
+                        <option value="hartford">Hartford gent/tobra 7 mg/kg</option>
+                        <option value="amikacin-barnes">Amikacin 15 mg/kg nomogram</option>
+                      </select>
+                    </label>
+                  </div>
+                  <div class="toolbar footer-toolbar">
+                    <button id="apply-amino-nomogram">Apply Nomogram Dose/Interval</button>
+                  </div>
+                  <div id="amino-nomogram-results" class="results-grid compact"></div>
+                  <div id="amino-nomogram-chart" class="plotly-panel nomogram-plot" aria-label="Aminoglycoside nomogram plot"></div>
+                </section>
                 <div class="toolbar footer-toolbar">
                   <button id="anti-defaults">Apply Drug Defaults</button>
                   <button id="run-anti">Evaluate Regimen</button>
@@ -407,8 +486,10 @@
               </section>
               <section class="win-panel color-panel green">
                 <div class="panel-title">Target Attainment</div>
+                <div class="help-text">Target attainment compares the simulated regimen to the selected PK/PD endpoint. It is a teaching and study-design aid unless the model and assumptions have been locally validated.</div>
                 <div id="anti-results" class="results-grid"></div>
-                <canvas id="anti-chart" width="720" height="320" aria-label="Antimicrobial concentration time plot"></canvas>
+                <div id="anti-chart" class="plotly-panel profile-plot compact-plot" aria-label="Antimicrobial concentration time plot"></div>
+                <div class="note-box">Graph guide: blue is total drug concentration. Teal is estimated free, unbound concentration: the fraction available to leave plasma and interact with the microbial target. The green dashed line is the organism MIC. The red dotted line is the total concentration needed for free drug to exceed the MIC after protein binding is considered.</div>
               </section>
             </div>
           </section>
@@ -417,6 +498,7 @@
             <div class="pane-grid">
               <section class="win-panel">
                 <div class="panel-title" id="dose-heading">Therapeutic Dose Recommendation</div>
+                <div class="help-text">Dose tools translate a target exposure into a simple regimen using estimated clearance. This is useful for learning Dose = Clearance x Target AUC, but drug-specific clinical rules still matter.</div>
                 <div class="form-grid three-col">
                   <label>
                     Therapeutic min
@@ -497,6 +579,7 @@
             <div class="pane-grid stats-layout">
               <section class="win-panel color-panel blue">
                 <div class="panel-title" id="stats-heading">Population PK & Statistics</div>
+                <div class="help-text">Use these tools to explore variability across subjects. Population PK asks why parameters differ between subjects, often using covariates such as weight, age, renal function, species, or disease state.</div>
                 <div class="form-grid three-col">
                   <label>
                     Summary parameter
@@ -515,6 +598,13 @@
                     <select id="stats-z"></select>
                   </label>
                   <label>
+                    3D view
+                    <select id="stats-3d-mode">
+                      <option value="scatter">Subject scatter</option>
+                      <option value="density">Joint density surface</option>
+                    </select>
+                  </label>
+                  <label>
                     Literature value
                     <input id="stats-lit" type="number" step="any" value="0">
                   </label>
@@ -525,9 +615,12 @@
                 </div>
                 <div id="stats-summary" class="results-grid compact"></div>
                 <div id="stats-test" class="note-box"></div>
+                <div id="stats-histogram" class="plotly-panel compact-plot" aria-label="Population PK histogram"></div>
               </section>
               <section class="win-panel color-panel purple">
-                <div class="panel-title">3D Covariate Viewer</div>
+                <div class="panel-title">Correlation & Covariate Plots</div>
+                <div class="help-text">The 2D plot shows the selected X/Y relationship with a regression line when enough subjects are available. The 3D viewer is exploratory and will auto-pick usable numeric fields if the selected covariates are missing.</div>
+                <div id="stats-scatter" class="plotly-panel compact-plot" aria-label="Correlation scatter plot"></div>
                 <div id="covariate-3d" class="plotly-panel"></div>
               </section>
             </div>
@@ -537,12 +630,14 @@
             <div class="pane-grid bayes-layout">
               <section class="win-panel">
                 <div class="panel-title" id="bayes-heading">Bayesian PK Model</div>
+                <div class="help-text">Bayesian PK combines observed concentrations with prior population assumptions. The MAP estimate is the parameter set that best balances the patient data and the prior model.</div>
                 <div class="model-strip">
                   <label>
                     Model
                     <select id="bayes-model">
                       <option value="iv">One-compartment IV bolus</option>
                       <option value="oral">One-compartment oral, first-order absorption</option>
+                      <option value="vancomycin-infusion">Vancomycin IV infusion TDM</option>
                     </select>
                   </label>
                   <button id="fit-bayes" class="primary-action">Fit MAP Estimate</button>
@@ -586,14 +681,14 @@
                   </label>
                 </div>
                 <div class="note-box">
-                  This is a transparent starter MAP fitter using log-normal priors and proportional error. Population model selection, covariates, assay handling, and validation still need domain review.
+                  This is a transparent starter MAP fitter using log-normal priors and proportional error. Vancomycin IV infusion uses dose events and sparse TDM levels. Fit quality is graded from residual error, bias, and R2; population model selection, covariates, assay handling, and validation still need domain review.
                 </div>
               </section>
 
               <section class="win-panel">
                 <div class="panel-title">Bayesian Output</div>
                 <div id="bayes-results" class="results-grid compact"></div>
-                <canvas id="bayes-chart" width="640" height="320" aria-label="Bayesian fitted curve"></canvas>
+                <div id="bayes-chart" class="plotly-panel profile-plot compact-plot" aria-label="Bayesian fitted curve"></div>
               </section>
             </div>
           </section>
@@ -602,6 +697,7 @@
             <div class="pane-grid">
               <section class="win-panel">
                 <div class="panel-title" id="be-heading">Bioequivalence Analysis</div>
+                <div class="help-text">Bioequivalence compares log-transformed exposure metrics between test and reference products. The usual acceptance range is 80-125% for AUC and Cmax unless protocol-specific rules differ.</div>
                 <div class="toolbar">
                   <button id="load-be-demo">Load BE Demo</button>
                   <button id="run-be">Run BE Analysis</button>
@@ -654,6 +750,7 @@
             <div class="pane-grid">
               <section class="win-panel color-panel green">
                 <div class="panel-title" id="validation-heading">Validation Appendix</div>
+                <div class="help-text">Validation checks are internal arithmetic smoke tests. A production validation package would lock reference datasets, expected outputs, software versions, analyst review, and change control.</div>
                 <div class="toolbar">
                   <button id="run-validation">Run Internal Checks</button>
                   <button id="download-templates">Download EHR/LIMS Templates</button>
@@ -689,6 +786,7 @@
             <div class="pane-grid">
               <section class="win-panel color-panel cyan">
                 <div class="panel-title" id="admin-heading">Admin Settings</div>
+                <div class="help-text">Admin settings control report labeling and readiness warnings. They do not create regulated audit trails or electronic-signature compliance by themselves.</div>
                 <div class="form-grid three-col">
                   <label>
                     Institution
@@ -732,16 +830,39 @@
           </section>
 
           <section id="report-view" class="view" aria-labelledby="report-heading">
-            <section class="win-panel">
-              <div class="panel-title" id="report-heading">Analysis Report</div>
-              <textarea id="report-output" readonly spellcheck="false"></textarea>
-              <div class="toolbar footer-toolbar">
-                <button id="copy-report">Copy Report</button>
-                <button id="download-report">Download TXT</button>
-                <button id="download-pdf">Download PDF</button>
-                <button id="download-excel">Download Excel</button>
-              </div>
-            </section>
+            <div class="report-layout">
+              <section class="win-panel report-options-panel">
+                <div class="panel-title" id="report-heading">PDF Contents</div>
+                <div class="help-text">Choose what the PDF should include before generating it. Graphs are captured from the current interactive Plotly views.</div>
+                <div class="report-option-grid">
+                  <label><input class="report-option" type="checkbox" data-report-section="overview" checked> Study overview</label>
+                  <label><input class="report-option" type="checkbox" data-report-section="pk" checked> NCA PK table</label>
+                  <label><input class="report-option" type="checkbox" data-report-section="observedGraph" checked> Concentration graph</label>
+                  <label><input class="report-option" type="checkbox" data-report-section="antimicrobial" checked> Antimicrobial PK/PD</label>
+                  <label><input class="report-option" type="checkbox" data-report-section="antimicrobialGraph" checked> Antimicrobial graph</label>
+                  <label><input class="report-option" type="checkbox" data-report-section="aminoglycoside" checked> Aminoglycoside nomogram</label>
+                  <label><input class="report-option" type="checkbox" data-report-section="bayesian" checked> Bayesian MAP fit</label>
+                  <label><input class="report-option" type="checkbox" data-report-section="bayesianGraph" checked> Bayesian graph</label>
+                  <label><input class="report-option" type="checkbox" data-report-section="stats" checked> Statistical summary</label>
+                  <label><input class="report-option" type="checkbox" data-report-section="diagnostics" checked> Diagnostics</label>
+                  <label><input class="report-option" type="checkbox" data-report-section="validation" checked> Validation appendix</label>
+                  <label><input class="report-option" type="checkbox" data-report-section="admin" checked> Admin/disclaimer page</label>
+                </div>
+                <div class="note-box">For institutional packets, keep diagnostics, validation, and admin/disclaimer selected. For quick teaching handouts, include overview, PK table, and the relevant graphs.</div>
+              </section>
+
+              <section class="win-panel report-preview-panel">
+                <div class="panel-title">Analysis Report Preview</div>
+                <div class="help-text">The text preview is still available for copying and TXT export. The PDF uses the selected sections above and a cleaner formatted layout.</div>
+                <textarea id="report-output" readonly spellcheck="false"></textarea>
+                <div class="toolbar footer-toolbar">
+                  <button id="copy-report">Copy Report</button>
+                  <button id="download-report">Download TXT</button>
+                  <button id="download-pdf" class="primary-action">Generate Selected PDF</button>
+                  <button id="download-excel">Download Excel</button>
+                </div>
+              </section>
+            </div>
           </section>
         </main>
         <footer class="statusbar">
