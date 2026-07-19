@@ -756,6 +756,13 @@ canvas {
   min-height: 340px;
 }
 
+.feature-plot,
+#anti-chart,
+#bayes-chart {
+  min-height: 560px;
+  margin: 10px 0 14px;
+}
+
 .diagnostics-list {
   display: grid;
   gap: 6px;
@@ -883,6 +890,7 @@ canvas {
   color: #ffffff;
   background: #000080;
   font-weight: 700;
+  line-height: 1.25;
 }
 
 .workflow-lane p {
@@ -994,6 +1002,14 @@ canvas {
 
 .anti-param-grid .result-card {
   min-height: 58px;
+}
+
+.anti-vanco-summary {
+  margin-top: 8px;
+}
+
+.vanco-plausibility-grid {
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
 }
 
 .strategy-ok td {
@@ -1333,7 +1349,26 @@ canvas {
 .theme-clinical .panel-title,
 .theme-clinical .workflow-lane-title,
 .theme-clinical .workflow-subtitle {
+  color: #ffffff;
   background: #0b6470;
+}
+
+.theme-clinical .color-panel::before {
+  display: none;
+}
+
+.theme-clinical .panel-title {
+  display: block;
+  margin: -10px -10px 10px;
+  padding: 8px 10px;
+  line-height: 1.25;
+  border-bottom: 1px solid #084c54;
+}
+
+.theme-clinical .workflow-lane-title,
+.theme-clinical .workflow-subtitle,
+.theme-clinical .menu-group-title {
+  line-height: 1.25;
 }
 
 .theme-clinical .menu-item.active,

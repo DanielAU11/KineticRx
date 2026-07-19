@@ -1288,6 +1288,7 @@ const aminoglycosideDrugs = {
     nomogram: "hartford",
     doseMgKg: 7,
     defaultMic: 1,
+    peakTarget: [16, 20],
     troughMax: 1,
     guidance: "Gentamicin extended-interval default: target concentration-dependent killing with Cmax/MIC around 8-10. The Hartford-style nomogram is an interval screening tool for eligible patients after a 7 mg/kg dose.",
   },
@@ -1296,6 +1297,7 @@ const aminoglycosideDrugs = {
     nomogram: "hartford",
     doseMgKg: 7,
     defaultMic: 1,
+    peakTarget: [16, 20],
     troughMax: 1,
     guidance: "Tobramycin extended-interval default: target concentration-dependent killing with Cmax/MIC around 8-10. The Hartford-style nomogram is an interval screening tool for eligible patients after a 7 mg/kg dose.",
   },
@@ -1304,6 +1306,7 @@ const aminoglycosideDrugs = {
     nomogram: "amikacin-barnes",
     doseMgKg: 15,
     defaultMic: 8,
+    peakTarget: [48, 64],
     troughMax: 5,
     guidance: "Amikacin extended-interval default: use higher doses and higher concentration scales than gentamicin/tobramycin. The amikacin nomogram helper assumes a 15 mg/kg dose and local eligibility criteria.",
   },
@@ -1391,6 +1394,7 @@ function cacheElements() {
   els.antiAdvice = document.getElementById("anti-advice-card");
   els.antiReferenceBody = document.getElementById("anti-reference-body");
   els.antiPkSummary = document.getElementById("anti-pk-summary");
+  els.antiVancoSummary = document.getElementById("anti-vanco-summary");
   els.antiNoteList = document.getElementById("anti-note-list");
   els.antiNoteInput = document.getElementById("anti-note-input");
   els.aminoPanel = document.getElementById("amino-nomogram-panel");
@@ -1538,6 +1542,30 @@ function bindEvents() {
     document.getElementById(id).addEventListener("change", renderProfileSummary);
   });
   document.getElementById("anti-drug").addEventListener("change", applyAntimicrobialDefaults);
+  ["anti-range-low", "anti-range-high"].forEach((id) => {
+    const input = document.getElementById(id);
+    input.addEventListener("input", () => {
+      if (state.antimicrobial) evaluateAntimicrobialRegimen(false);
+      drawObservedProfile();
+      redrawBayesianChart();
+    });
+    input.addEventListener("change", () => {
+      if (state.antimicrobial) evaluateAntimicrobialRegimen(false);
+      drawObservedProfile();
+      redrawBayesianChart();
+    });
+  });
+  ["therapeutic-min", "therapeutic-max"].forEach((id) => {
+    const input = document.getElementById(id);
+    input.addEventListener("input", () => {
+      drawObservedProfile();
+      redrawBayesianChart();
+    });
+    input.addEventListener("change", () => {
+      drawObservedProfile();
+      redrawBayesianChart();
+    });
+  });
   document.getElementById("bayes-model").addEventListener("change", applyBayesianModelDefaults);
   document.getElementById("apply-pop-template").addEventListener("click", applyPopulationTemplate);
   document.getElementById("save-custom-model").addEventListener("click", saveCustomBayesianModel);
@@ -1741,7 +1769,7 @@ function loadDemoData(name = "indomethacinIv") {
   if (els.fileStatus) {
     els.fileStatus.textContent = `${workflowLabel} - ${demo.label}: ${demo.description} Source: ${demo.source}`;
   }
-  setStatus(`${workflowLabel} loaded with calendar date/time values`);
+  setStatus(`${workflowLabel} loaded with historical calendar date/time values`);
 }
 
 function applyDemoConfiguration(demo) {
@@ -1768,15 +1796,22 @@ function applyDemoConfiguration(demo) {
     setValue("anti-target-max", anti.targetMax);
     setValue("anti-trough-max", anti.troughMax);
     if (anti.drug === "vancomycin") {
+      setValue("anti-range-low", 10);
+      setValue("anti-range-high", 20);
+    } else if (isAminoglycosideDrug(anti.drug)) {
+      const config = aminoglycosideDrugs[anti.drug];
+      setValue("anti-range-low", config.peakTarget?.[0] || 6);
+      setValue("anti-range-high", config.peakTarget?.[1] || 20);
+    }
+    if (anti.drug === "vancomycin") {
       setValue("bayes-model", "vancomycin-infusion");
       applyBayesianModelDefaults();
     }
-    const firstDose = state.rows.find((row) => Number(row.evid) === 1) || state.rows[0];
-    if (firstDose?.actualTime || firstDose?.time) {
-      const startValue = firstDose.actualTime || firstDose.time;
-      setValue("anti-start", startValue);
+    const plannedStart = suggestedDemoAntimicrobialStart(anti.subject);
+    if (plannedStart) {
+      setValue("anti-start", plannedStart);
       const picker = document.getElementById("anti-start-picker");
-      if (picker) picker.value = toDateTimeLocalInputValue(startValue);
+      if (picker) picker.value = toDateTimeLocalInputValue(plannedStart);
     }
   }
 
@@ -1804,11 +1839,37 @@ function applyDemoConfiguration(demo) {
   }
 }
 
+function suggestedDemoAntimicrobialStart(subject) {
+  const subjectRows = state.rows.filter((row) => String(row.subject || "1") === String(subject));
+  const observations = subjectRows
+    .filter((row) => Number(row.evid) !== 1)
+    .map((row) => parseTimeValue(row.actualTime || row.time).dateMs)
+    .filter(Number.isFinite);
+  const doses = subjectRows
+    .filter((row) => Number(row.evid) === 1)
+    .map((row) => parseTimeValue(row.actualTime || row.time).dateMs)
+    .filter(Number.isFinite);
+  const anchor = observations.length
+    ? Math.max(...observations)
+    : doses.length
+      ? Math.max(...doses)
+      : Date.now();
+  const nextStartMs = Math.max(anchor + 2 * MS_PER_HOUR, Date.now() + 1 * MS_PER_HOUR);
+  const roundedMs = Math.ceil(nextStartMs / MS_PER_HOUR) * MS_PER_HOUR;
+  return formatDateTimeLocalValue(roundedMs);
+}
+
 function demoRowsWithDateTimes(rows, name = "indomethacinIv") {
   const subjects = [...new Set(rows.map((row) => String(row.subject || "1")))];
+  const nowMs = Date.now();
+  const maxObservationTime = Math.max(0, ...rows
+    .filter((row) => Number(row.evid) !== 1)
+    .map((row) => Number(row.time))
+    .filter(Number.isFinite));
+  const demoEndBufferHours = subjects.length > 1 ? 24 : 6;
   const baseBySubject = new Map(subjects.map((subject, index) => [
     subject,
-    new Date(2026, 6, 18 + index, name === "theophylline" ? 7 : 8, 0, 0, 0).getTime(),
+    nowMs - (maxObservationTime + demoEndBufferHours + index * 12) * MS_PER_HOUR,
   ]));
 
   return rows.map((row, index) => {
@@ -2177,6 +2238,12 @@ function runAnalysis(options = {}) {
     .map((group) => calculateNca(group));
   state.peaks = groupBySubject(data).flatMap((group) => findPeaksAndTroughs(group));
   state.subjectResults.forEach((result) => {
+    if (result.ncaInterpretation?.level && result.ncaInterpretation.level !== "ok") {
+      state.diagnostics.push({
+        level: result.ncaInterpretation.level,
+        text: `Subject ${result.subject}: ${result.ncaInterpretation.message}`,
+      });
+    }
     if (!Number.isFinite(result.ke)) {
       state.diagnostics.push({
         level: "warn",
@@ -2544,7 +2611,7 @@ function calculateNca(group) {
   const volume = clearance > 0 && ke > 0 ? clearance / ke : NaN;
   const ka = estimateKa(ke, cmaxPoint?.time);
 
-  return {
+  const result = {
     subject,
     dose,
     cmax: cmaxPoint?.concentration ?? NaN,
@@ -2565,6 +2632,43 @@ function calculateNca(group) {
     terminalStart: terminalFit?.points[0]?.time ?? NaN,
     terminalEnd: terminalFit?.points.at(-1)?.time ?? NaN,
     points: data.length,
+  };
+  result.ncaInterpretation = assessNcaInterpretation(group, result);
+  return result;
+}
+
+function assessNcaInterpretation(group, result) {
+  const doseEvents = group
+    .filter((row) => row.evid === 1 && Number.isFinite(row.dose) && row.dose > 0)
+    .sort((a, b) => a.time - b.time);
+  const repeatedDose = doseEvents.length >= 2;
+  const highExtrapolation = Number.isFinite(result.percentExtrapolated) && result.percentExtrapolated > 20;
+  const poorTerminalFit = Number.isFinite(result.terminalR2) && result.terminalR2 < 0.8;
+  if (repeatedDose && (highExtrapolation || poorTerminalFit)) {
+    return {
+      grade: "Not suitable",
+      level: "error",
+      message: "NCA terminal estimates are not reliable for this repeated-dose TDM profile. Use the repeated-dose TDM/Bayesian PK source for CL, V, half-life, and AUC assessment.",
+    };
+  }
+  if (repeatedDose) {
+    return {
+      grade: "Use caution",
+      level: "warn",
+      message: "Repeated-dose data detected. NCA can summarize observed exposure, but terminal half-life, AUCinf, CL/F, and Vd/F require careful protocol review.",
+    };
+  }
+  if (highExtrapolation || poorTerminalFit) {
+    return {
+      grade: "Use caution",
+      level: "warn",
+      message: "NCA terminal phase quality is weak. Review terminal points before interpreting half-life, AUCinf, CL/F, or Vd/F.",
+    };
+  }
+  return {
+    grade: "Reasonable",
+    level: "ok",
+    message: "NCA appears mechanically suitable, pending protocol and assay review.",
   };
 }
 
@@ -3524,6 +3628,7 @@ function renderNcaResults() {
   const concUnits = valueOf("conc-units");
   const doseUnits = valueOf("dose-units");
   const cards = [
+    ["NCA suitability", summary.ncaInterpretation?.grade || "Review", summary.ncaInterpretation?.level || "warn"],
     ["Subjects", selected.length],
     ["Cmax", `${fmt(summary.cmax)} ${concUnits}`],
     ["Tmax", formatResultTime(summary.tmax, summary.cmaxTimestampMs)],
@@ -3548,6 +3653,14 @@ function summarizeResults(rows) {
     summary[field] = values.length ? average(values) : NaN;
   });
   summary.cmaxTimestampMs = NaN;
+  const interpretations = rows.map((row) => row.ncaInterpretation).filter(Boolean);
+  const errors = interpretations.filter((item) => item.level === "error").length;
+  const warnings = interpretations.filter((item) => item.level === "warn").length;
+  summary.ncaInterpretation = errors
+    ? { grade: "Mixed/Not suitable", level: "error", message: `${errors} subject(s) have NCA patterns that are not suitable for interpretation.` }
+    : warnings
+      ? { grade: "Mixed caution", level: "warn", message: `${warnings} subject(s) need cautious NCA interpretation.` }
+      : { grade: "Reasonable", level: "ok", message: "Cohort NCA appears mechanically suitable, pending protocol review." };
   return summary;
 }
 
@@ -3653,6 +3766,8 @@ function applyAntimicrobialDefaults() {
     setValue("anti-target-min", 400);
     setValue("anti-target-max", 600);
     setValue("anti-trough-max", 20);
+    setValue("anti-range-low", 10);
+    setValue("anti-range-high", 20);
     els.antiGuidance.textContent = "Vancomycin default: AUC/MIC 400-600 assuming MIC 1 mg/L for serious MRSA infections; Bayesian AUC assessment is preferred early when clinically validated.";
   } else if (isAminoglycosideDrug(drug)) {
     const config = aminoglycosideDrugs[drug];
@@ -3666,6 +3781,8 @@ function applyAntimicrobialDefaults() {
     setValue("anti-target-min", 8);
     setValue("anti-target-max", 10);
     setValue("anti-trough-max", config.troughMax);
+    setValue("anti-range-low", config.peakTarget?.[0] || 6);
+    setValue("anti-range-high", config.peakTarget?.[1] || 20);
     setValue("amino-weight", fmtInput(weight));
     setValue("amino-mgkg", config.doseMgKg);
     setValue("amino-nomogram", "auto");
@@ -3680,6 +3797,8 @@ function applyAntimicrobialDefaults() {
     setValue("anti-target-min", 50);
     setValue("anti-target-max", 100);
     setValue("anti-trough-max", 999);
+    setValue("anti-range-low", "");
+    setValue("anti-range-high", "");
     els.antiGuidance.textContent = "Time-dependent antimicrobial default: evaluate free percent of the interval above MIC. Drug-specific fT>MIC targets differ substantially.";
   }
   syncAminoglycosidePanel();
@@ -3938,6 +4057,12 @@ function evaluateAntimicrobialRegimen(updateStatus = true) {
     assessmentStart,
     unitCheck,
     recommendation,
+    pk: {
+      subject: pk.subject,
+      cl: pk.cl,
+      v: pk.v,
+      source: pk.source,
+    },
   };
 
   const cards = [
@@ -3975,7 +4100,7 @@ function evaluateAntimicrobialRegimen(updateStatus = true) {
     troughOk,
     recommendation,
   });
-  drawAntimicrobialChart(simulated, mic, freeFraction);
+  drawAntimicrobialChart(simulated, mic, freeFraction, { pk, dose, tau, infusion });
   updateReport();
   if (updateStatus) setStatus("Antimicrobial regimen evaluated");
 }
@@ -3984,6 +4109,7 @@ function clearAntimicrobialWorkflowPanels() {
   if (els.antiAdvice) els.antiAdvice.innerHTML = "";
   if (els.antiReferenceBody) els.antiReferenceBody.innerHTML = "";
   if (els.antiPkSummary) els.antiPkSummary.innerHTML = "";
+  if (els.antiVancoSummary) els.antiVancoSummary.innerHTML = "";
   renderAntimicrobialNotes();
 }
 
@@ -3991,6 +4117,7 @@ function renderAntimicrobialWorkflowPanels(settings) {
   renderAntimicrobialAdvice(settings);
   renderAntimicrobialReferenceTable(settings);
   renderAntimicrobialPkSummary(settings);
+  renderVancomycinModelComparison(settings);
   renderAntimicrobialNotes();
 }
 
@@ -4099,6 +4226,138 @@ function renderAntimicrobialPkSummary(settings) {
       <dt>Latest level</dt><dd>${formatLatestAntimicrobialLevel(subjectRows)}</dd>
     </dl>
   `;
+}
+
+function renderVancomycinModelComparison(settings) {
+  if (!els.antiVancoSummary) return;
+  if (valueOf("anti-drug") !== "vancomycin") {
+    els.antiVancoSummary.innerHTML = "";
+    return;
+  }
+  const { pk, dose, tau, infusion } = settings;
+  const rows = getCleanData().filter((row) => row.subject === pk.subject);
+  const covariates = antimicrobialCovariates(rows);
+  const comparison = vancomycinPkModelComparison(covariates, { dose, tau, infusion, patientCl: pk.cl, patientV: pk.v });
+  if (!comparison) {
+    els.antiVancoSummary.innerHTML = `
+      <div class="workflow-subtitle">Vancomycin Empiric Model Comparison</div>
+      <div class="note-box">Enter weight, age, and CrCl to compare patient-specific TDM estimates with published empiric vancomycin CL and Vd models.</div>
+    `;
+    return;
+  }
+  els.antiVancoSummary.innerHTML = `
+    <div class="workflow-subtitle">Vancomycin Empiric Model Comparison</div>
+    <div class="help-text">These are population estimates for context. Patient-specific TDM or validated Bayesian fitting should override empiric models when reliable levels and dose times are available.</div>
+    <div class="anti-param-grid vanco-plausibility-grid">
+      ${comparison.flags.map((flag) => resultCard([flag.label, flag.value, flag.tone])).join("")}
+    </div>
+    <div class="table-wrap compact-wrap">
+      <table class="data-table">
+        <thead><tr><th>CL model</th><th>CL L/h</th><th>AUC24 at current dose</th><th>Difference vs TDM CL</th></tr></thead>
+        <tbody>
+          ${comparison.clearanceModels.map((model) => `
+            <tr class="${Math.abs(model.diffPercent) > 30 ? "strategy-warn" : ""}">
+              <td>${escapeHtml(model.name)}</td>
+              <td>${fmt(model.cl)}</td>
+              <td>${fmt(model.auc24)}</td>
+              <td>${fmt(model.diffPercent)}%</td>
+            </tr>
+          `).join("")}
+        </tbody>
+      </table>
+    </div>
+    <div class="table-wrap compact-wrap">
+      <table class="data-table">
+        <thead><tr><th>Vd model</th><th>Vd L</th><th>Vd L/kg</th><th>Difference vs TDM V</th></tr></thead>
+        <tbody>
+          ${comparison.volumeModels.map((model) => `
+            <tr class="${Math.abs(model.diffPercent) > 40 ? "strategy-warn" : ""}">
+              <td>${escapeHtml(model.name)}</td>
+              <td>${fmt(model.v)}</td>
+              <td>${fmt(model.lPerKg)}</td>
+              <td>${fmt(model.diffPercent)}%</td>
+            </tr>
+          `).join("")}
+        </tbody>
+      </table>
+    </div>
+    <div class="diagnostics-list compact-diagnostics">
+      ${comparison.notes.map((item) => `<div class="diagnostic-item ${item.level}">${escapeHtml(item.text)}</div>`).join("")}
+    </div>
+  `;
+}
+
+function antimicrobialCovariates(rows) {
+  const first = rows.find((row) => [row.weight, row.age, row.crcl, row.scr].some(Number.isFinite)) || {};
+  return {
+    weight: firstFinite(rows.map((row) => row.weight)) || first.weight,
+    age: firstFinite(rows.map((row) => row.age)) || first.age,
+    crcl: firstFinite(rows.map((row) => row.crcl)) || first.crcl,
+    scr: firstFinite(rows.map((row) => row.scr)) || first.scr,
+  };
+}
+
+function vancomycinPkModelComparison(covariates, settings) {
+  const { weight, age, crcl } = covariates;
+  const { dose, tau, infusion, patientCl, patientV } = settings;
+  if (![weight, age, crcl, dose, tau, infusion, patientCl, patientV].every(Number.isFinite) || weight <= 0 || crcl <= 0 || tau <= 0) return null;
+  const dailyDose = dose * (24 / tau);
+  const clearanceModels = [
+    ["Patient-specific TDM", patientCl],
+    ["VancoPK 0.75*CrCl+4", 0.06 * (0.75 * crcl + 4)],
+    ["Matzke 0.689*CrCl+3.66", 0.06 * (0.689 * crcl + 3.66)],
+    ["Ambrose CrCl", 0.06 * crcl],
+    ["Birt 0.674*CrCl+13.45", 0.06 * (0.674 * crcl + 13.45)],
+    ["Buelga 1.08*CrCl", 0.06 * (1.08 * crcl)],
+    ["Burton revised 0.80*CrCl", 0.06 * (0.8 * crcl)],
+  ].map(([name, cl]) => ({
+    name,
+    cl,
+    auc24: cl > 0 ? dailyDose / cl : NaN,
+    diffPercent: patientCl > 0 ? ((cl - patientCl) / patientCl) * 100 : NaN,
+  }));
+  const volumeModels = [
+    ["Patient-specific TDM", patientV],
+    ["VancoPK 0.29*age+0.33*ABW+11", 0.29 * age + 0.33 * weight + 11],
+    ["Birt 0.54 L/kg", 0.54 * weight],
+    ["Winter 0.70 L/kg", 0.7 * weight],
+    ["Tanaka 0.864 L/kg", 0.864 * weight],
+  ].map(([name, v]) => ({
+    name,
+    v,
+    lPerKg: v / weight,
+    diffPercent: patientV > 0 ? ((v - patientV) / patientV) * 100 : NaN,
+  }));
+  const patientAuc24 = dailyDose / patientCl;
+  const patientVPerKg = patientV / weight;
+  const doseMgKg = dose / weight;
+  const infusionRate = dose / infusion;
+  const flags = [
+    ["TDM CL", `${fmt(patientCl)} L/h`, patientCl >= 0.5 && patientCl <= 12 ? "ok" : "warn"],
+    ["TDM Vd", `${fmt(patientV)} L (${fmt(patientVPerKg)} L/kg)`, patientV >= 25 && patientV <= 130 && patientVPerKg >= 0.5 && patientVPerKg <= 1 ? "ok" : "warn"],
+    ["AUC24", fmt(patientAuc24), patientAuc24 >= 400 && patientAuc24 <= 600 ? "ok" : patientAuc24 > 650 ? "error" : "warn"],
+    ["Dose intensity", `${fmt(doseMgKg)} mg/kg/dose`, doseMgKg <= 20 && dose <= 2000 ? "ok" : "warn"],
+    ["Infusion rate", `${fmt(infusionRate)} mg/h`, infusionRate <= 1000 ? "ok" : "warn"],
+    ["Population CL spread", `${fmt(range(clearanceModels.slice(1).map((model) => model.cl))[0])}-${fmt(range(clearanceModels.slice(1).map((model) => model.cl))[1])} L/h`, "warn"],
+  ].map(([label, value, tone]) => ({ label, value, tone }));
+  const notes = [
+    {
+      level: "warn",
+      text: "CrCl-based vancomycin CL models can disagree substantially; levels remain important because renal function explains only part of vancomycin clearance variability.",
+    },
+  ];
+  if (patientVPerKg > 1 || patientV > 130) {
+    notes.push({ level: "warn", text: `Patient-specific Vd is high (${fmt(patientVPerKg)} L/kg). Review level timing, distribution phase, edema/critical illness, obesity, and whether the first level is a true post-distribution peak.` });
+  }
+  if (patientAuc24 > 650) notes.push({ level: "error", text: "Predicted AUC24 exceeds 650, a range associated with higher nephrotoxicity risk in many vancomycin reviews." });
+  if (doseMgKg > 20 || dose > 1500) notes.push({ level: "warn", text: "Large vancomycin doses can produce deceptively acceptable troughs while AUC is high; interpret trough and AUC together." });
+  if (infusionRate > 1000) notes.push({ level: "warn", text: "Infusion rate is above 1000 mg/h. Many protocols standardize around 750-1000 mg/h to reduce infusion reactions." });
+  return { clearanceModels, volumeModels, flags, notes };
+}
+
+function range(values) {
+  const finite = values.filter(Number.isFinite);
+  return finite.length ? [Math.min(...finite), Math.max(...finite)] : [NaN, NaN];
 }
 
 function formatLatestAntimicrobialLevel(rows) {
@@ -4421,7 +4680,167 @@ function trapezoidPoints(points) {
   return auc;
 }
 
-function drawAntimicrobialChart(points, mic, freeFraction) {
+function therapeuticConcentrationRange(source = "general") {
+  if (source === "antimicrobial" || source === "bayesian") {
+    const antiLow = readNumber("anti-range-low", NaN);
+    const antiHigh = readNumber("anti-range-high", NaN);
+    if (Number.isFinite(antiLow) && Number.isFinite(antiHigh) && antiHigh > antiLow) {
+      return { low: antiLow, high: antiHigh, label: "Concentration range" };
+    }
+  }
+
+  const metric = valueOf("target-metric");
+  const low = readNumber("therapeutic-min", NaN);
+  const high = readNumber("therapeutic-max", NaN);
+  if (metric === "css" && Number.isFinite(low) && Number.isFinite(high) && high > low) {
+    return { low, high, label: "Therapeutic range" };
+  }
+  return null;
+}
+
+function concentrationRangeShapes(range) {
+  if (!range) return [];
+  return [
+    {
+      type: "rect",
+      xref: "paper",
+      yref: "y",
+      x0: 0,
+      x1: 1,
+      y0: range.low,
+      y1: range.high,
+      fillcolor: "rgba(0, 160, 70, 0.12)",
+      line: { width: 0 },
+      layer: "below",
+    },
+    {
+      type: "line",
+      xref: "paper",
+      yref: "y",
+      x0: 0,
+      x1: 1,
+      y0: range.low,
+      y1: range.low,
+      line: { color: "#008000", width: 2, dash: "dot" },
+    },
+    {
+      type: "line",
+      xref: "paper",
+      yref: "y",
+      x0: 0,
+      x1: 1,
+      y0: range.high,
+      y1: range.high,
+      line: { color: "#008000", width: 2, dash: "dot" },
+    },
+  ];
+}
+
+function concentrationRangeAnnotations(range) {
+  if (!range) return [];
+  return [
+    {
+      xref: "paper",
+      yref: "y",
+      x: 0.995,
+      y: range.high,
+      xanchor: "right",
+      yanchor: "bottom",
+      text: `${range.label} high`,
+      showarrow: false,
+      font: { color: "#006b2d", size: 11 },
+      bgcolor: "rgba(255,255,255,0.75)",
+    },
+    {
+      xref: "paper",
+      yref: "y",
+      x: 0.995,
+      y: range.low,
+      xanchor: "right",
+      yanchor: "top",
+      text: `${range.label} low`,
+      showarrow: false,
+      font: { color: "#006b2d", size: 11 },
+      bgcolor: "rgba(255,255,255,0.75)",
+    },
+  ];
+}
+
+function buildAntimicrobialHistoryTraces(pk, regimenStartMs, freeFraction) {
+  if (!pk || !Number.isFinite(pk.cl) || !Number.isFinite(pk.v)) return { traces: [], yValues: [], xMsValues: [] };
+  const rows = getCleanData().filter((row) => row.subject === pk.subject);
+  if (!rows.length) return { traces: [], yValues: [], xMsValues: [] };
+
+  const observed = sortByTime(rows.filter((row) => isObservation(row) && Number.isFinite(row.concentration)));
+  const doseEvents = sortByTime(rows.filter((row) => row.evid === 1 && Number.isFinite(row.time) && Number.isFinite(row.dose)));
+  const originMs = inferTimestampOrigin(rows);
+  const useDateAxis = Number.isFinite(regimenStartMs) && Number.isFinite(originMs);
+  const traces = [];
+  const yValues = [];
+  const xMsValues = [];
+
+  if (doseEvents.length) {
+    const observedTimes = observed.map((point) => point.time).filter(Number.isFinite);
+    const proposedStartTime = useDateAxis ? (regimenStartMs - originMs) / MS_PER_HOUR : NaN;
+    const historyEnd = Number.isFinite(proposedStartTime)
+      ? proposedStartTime
+      : observedTimes.length
+        ? Math.max(...observedTimes)
+        : Math.max(...doseEvents.map((point) => point.time));
+    const historyStart = Math.max(0, Math.min(...doseEvents.map((point) => point.time)));
+    const historyDuration = historyEnd - historyStart;
+    if (historyDuration > 0) {
+      const step = Math.max(0.25, Math.min(1, historyDuration / 160));
+      const predictedHistory = [];
+      for (let time = historyStart; time <= historyEnd; time += step) {
+        const concentration = concentrationFromDoseEvents(time, { cl: pk.cl, v: pk.v, doses: doseEvents });
+        if (Number.isFinite(concentration)) predictedHistory.push({ time, concentration });
+      }
+      if (predictedHistory.length) {
+        yValues.push(...predictedHistory.map((point) => point.concentration));
+        if (useDateAxis) xMsValues.push(...predictedHistory.map((point) => originMs + point.time * MS_PER_HOUR));
+        traces.push({
+          type: "scatter",
+          mode: "lines",
+          name: "Previous regimen prediction",
+          x: predictedHistory.map((point) => useDateAxis ? new Date(originMs + point.time * MS_PER_HOUR) : point.time),
+          y: predictedHistory.map((point) => point.concentration),
+          customdata: predictedHistory.map((point) => point.time),
+          line: { color: "#666666", width: 2, dash: "dash" },
+          hovertemplate: antimicrobialHoverTemplate("Previous regimen", useDateAxis),
+        });
+      }
+    }
+  }
+
+  if (observed.length) {
+    yValues.push(...observed.map((point) => point.concentration));
+    if (useDateAxis) {
+      xMsValues.push(...observed.map((point) => (
+        Number.isFinite(point.timestampMs) ? point.timestampMs : originMs + point.time * MS_PER_HOUR
+      )));
+    }
+    traces.push({
+      type: "scatter",
+      mode: "markers",
+      name: "Observed levels",
+      x: observed.map((point) => useDateAxis ? plotTimeValue(point, true, originMs) : point.time),
+      y: observed.map((point) => point.concentration),
+      customdata: observed.map((point) => point.time),
+      marker: {
+        symbol: "circle",
+        size: 9,
+        color: "#111111",
+        line: { color: "#ffffff", width: 1 },
+      },
+      hovertemplate: antimicrobialHoverTemplate("Observed concentration", useDateAxis),
+    });
+  }
+
+  return { traces, yValues, xMsValues };
+}
+
+function drawAntimicrobialChart(points, mic, freeFraction, options = {}) {
   const target = els.antiChart;
   clearCanvas(target);
   if (!points.length) return;
@@ -4436,7 +4855,6 @@ function drawAntimicrobialChart(points, mic, freeFraction) {
   const regimenStartMs = state.antimicrobial?.regimenStartMs;
   const useDateAxis = Number.isFinite(regimenStartMs);
   const freeTarget = mic / freeFraction;
-  const yMax = Math.max(freeTarget, ...points.map((point) => point.concentration)) * 1.18;
   const timeToTarget = state.antimicrobial?.timeToTarget;
   const metricLabel = describeTargetMetric(state.antimicrobial?.targetMetric || valueOf("anti-target-metric"));
   const targetMin = state.antimicrobial?.targetMin ?? readNumber("anti-target-min", NaN);
@@ -4444,6 +4862,25 @@ function drawAntimicrobialChart(points, mic, freeFraction) {
   const targetRange = Number.isFinite(targetMax) && targetMax > 0
     ? `${fmt(targetMin)}-${fmt(targetMax)}`
     : `>=${fmt(targetMin)}`;
+  const concentrationRange = therapeuticConcentrationRange("antimicrobial");
+  const history = buildAntimicrobialHistoryTraces(options.pk || state.antimicrobial?.pk, regimenStartMs, freeFraction);
+  const yMax = Math.max(
+    freeTarget,
+    concentrationRange?.high || 0,
+    ...history.yValues,
+    ...points.map((point) => point.concentration)
+  ) * 1.18;
+  const nowMs = Date.now();
+  const futureMsValues = useDateAxis
+    ? points.map((point) => regimenStartMs + point.time * MS_PER_HOUR)
+    : [];
+  const allMsValues = futureMsValues.concat(history.xMsValues || []).filter(Number.isFinite);
+  const plottedMinMs = allMsValues.length ? Math.min(...allMsValues) : regimenStartMs;
+  const plottedMaxMs = allMsValues.length ? Math.max(...allMsValues) : regimenStartMs + maxX * MS_PER_HOUR;
+  const showNowMarker = useDateAxis
+    && Number.isFinite(nowMs)
+    && nowMs >= plottedMinMs - 96 * MS_PER_HOUR
+    && nowMs <= plottedMaxMs + 96 * MS_PER_HOUR;
 
   const doseBandShapes = [];
   for (let start = 0; start <= maxX; start += tau) {
@@ -4461,7 +4898,7 @@ function drawAntimicrobialChart(points, mic, freeFraction) {
     });
   }
 
-  const shapes = doseBandShapes.concat([
+  const shapes = concentrationRangeShapes(concentrationRange).concat(doseBandShapes, [
     {
       type: "line",
       xref: "x",
@@ -4484,7 +4921,7 @@ function drawAntimicrobialChart(points, mic, freeFraction) {
     },
   ]);
 
-  const annotations = [
+  const annotations = concentrationRangeAnnotations(concentrationRange).concat([
     {
       x: antimicrobialPlotTime(maxX, regimenStartMs),
       y: mic,
@@ -4503,7 +4940,33 @@ function drawAntimicrobialChart(points, mic, freeFraction) {
       showarrow: false,
       font: { color: "#c00000", size: 11 },
     },
-  ];
+  ]);
+
+  if (showNowMarker) {
+    const nowDate = new Date(nowMs);
+    shapes.push({
+      type: "line",
+      xref: "x",
+      yref: "paper",
+      x0: nowDate,
+      x1: nowDate,
+      y0: 0,
+      y1: 1,
+      line: { color: "#404040", width: 2, dash: "dashdot" },
+    });
+    annotations.push({
+      x: nowDate,
+      y: 1,
+      xref: "x",
+      yref: "paper",
+      yanchor: "bottom",
+      text: "Now",
+      showarrow: false,
+      bgcolor: "#ffffff",
+      bordercolor: "#404040",
+      font: { color: "#404040", size: 11 },
+    });
+  }
 
   if (Number.isFinite(timeToTarget)) {
     shapes.push({
@@ -4518,23 +4981,33 @@ function drawAntimicrobialChart(points, mic, freeFraction) {
     });
     annotations.push({
       x: antimicrobialPlotTime(timeToTarget, regimenStartMs),
-      y: yMax,
+      y: yMax * 0.9,
       text: `Target attained at ${formatTargetAttainmentTime(timeToTarget, regimenStartMs)}`,
       showarrow: true,
       arrowhead: 2,
-      ax: 40,
-      ay: -35,
+      xanchor: "left",
+      yanchor: "top",
+      ax: 60,
+      ay: 42,
       bgcolor: "#ffffcc",
       bordercolor: "#800080",
       font: { color: "#000000", size: 11 },
     });
   }
 
+  const xaxisRange = showNowMarker
+    ? [
+      new Date(Math.min(plottedMinMs, nowMs) - 2 * MS_PER_HOUR),
+      new Date(Math.max(plottedMaxMs, nowMs) + 2 * MS_PER_HOUR),
+    ]
+    : undefined;
+
   Plotly.react(target, [
+    ...history.traces,
     {
       type: "scatter",
       mode: "lines",
-      name: "Total concentration",
+      name: "Future total concentration",
       x: points.map((point) => antimicrobialPlotTime(point.time, regimenStartMs)),
       y: points.map((point) => point.concentration),
       customdata: points.map((point) => point.time),
@@ -4544,7 +5017,7 @@ function drawAntimicrobialChart(points, mic, freeFraction) {
     {
       type: "scatter",
       mode: "lines",
-      name: "Free concentration",
+      name: "Future free concentration",
       x: points.map((point) => antimicrobialPlotTime(point.time, regimenStartMs)),
       y: points.map((point) => point.concentration * freeFraction),
       customdata: points.map((point) => point.time),
@@ -4556,7 +5029,9 @@ function drawAntimicrobialChart(points, mic, freeFraction) {
     useDateAxis ? "Predicted date/time" : `Elapsed time (${valueOf("time-units")})`,
     `Concentration (${valueOf("conc-units")})`,
     {
-      xaxis: { type: useDateAxis ? "date" : "linear" },
+      margin: { l: 72, r: 34, t: 72, b: 152 },
+      legend: { y: -0.46 },
+      xaxis: { type: useDateAxis ? "date" : "linear", ...(xaxisRange ? { range: xaxisRange } : {}) },
       yaxis: { range: [0, Math.max(yMax, 1)] },
       shapes,
       annotations,
@@ -5309,6 +5784,23 @@ function fitBayesianModel(options = {}) {
   drawProfile(els.bayesChart, fit.data, fit.predictions, `Bayesian MAP fit: ${bayesianModelLabel(model)}`, subjectRows.filter((point) => point.evid === 1));
   updateReport();
   setStatus(options.auto ? "Bayesian MAP fit updated from edited data" : "Bayesian MAP fit complete");
+}
+
+function redrawBayesianChart() {
+  const fit = state.bayes;
+  if (!fit || !els.bayesChart) return;
+  if (fit.batch) {
+    drawBayesianBatchChart(fit.subjects || [], fit.model);
+    return;
+  }
+  const subjectRows = getCleanData().filter((point) => point.subject === fit.subject);
+  drawProfile(
+    els.bayesChart,
+    fit.data || subjectRows.filter(isObservation),
+    fit.predictions,
+    `Bayesian MAP fit: ${bayesianModelLabel(fit.model)}`,
+    subjectRows.filter((point) => point.evid === 1)
+  );
 }
 
 function readBayesianPriors() {
@@ -6412,6 +6904,8 @@ function drawProfile(target, observed, predicted, title, doseEvents = [], option
   }
 
   const cleanDoseEvents = sortByTime((options.aggregate ? summarizeDoseEvents(doseEvents) : doseEvents).filter((point) => Number.isFinite(point.time)));
+  const rawConcentrationRange = options.therapeuticRange || therapeuticConcentrationRange(target === els.bayesChart ? "bayesian" : "general");
+  const concentrationRange = scale === "log" && rawConcentrationRange?.low <= 0 ? null : rawConcentrationRange;
   const doseShapes = cleanDoseEvents.map((point) => ({
     type: "line",
     xref: "x",
@@ -6446,14 +6940,25 @@ function drawProfile(target, observed, predicted, title, doseEvents = [], option
     });
   }
 
+  const traceYValues = traces
+    .flatMap((trace) => Array.isArray(trace.y) ? trace.y : [])
+    .filter((value) => Number.isFinite(value) && value >= 0);
+  const yAxisConfig = { type: scale === "log" ? "log" : "linear" };
+  if (scale !== "log" && concentrationRange) {
+    yAxisConfig.range = [0, Math.max(1, concentrationRange.high, ...traceYValues) * 1.14];
+  }
+
   Plotly.react(target, traces, retroPlotLayout(
     title,
     useDateAxis ? "Collection date/time" : `Elapsed time (${valueOf("time-units")})`,
     `${scale === "log" ? "Log " : ""}Concentration (${valueOf("conc-units")})`,
     {
+      margin: { b: 142 },
+      legend: { y: -0.36 },
       xaxis: { type: useDateAxis ? "date" : "linear" },
-      yaxis: { type: scale === "log" ? "log" : "linear" },
-      shapes: doseShapes,
+      yaxis: yAxisConfig,
+      shapes: concentrationRangeShapes(concentrationRange).concat(doseShapes),
+      annotations: concentrationRangeAnnotations(concentrationRange),
     }
   ), plotlyConfig("kineticrx_pk_profile"));
 }

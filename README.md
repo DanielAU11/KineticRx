@@ -18,6 +18,8 @@ Start the desktop app:
 npm start
 ```
 
+The start script launches Electron through a small Node wrapper that clears `ELECTRON_RUN_AS_NODE`, which helps when running from VS Code terminals or environments that accidentally inherit Electron's Node-mode flag.
+
 Check JavaScript syntax:
 
 ```powershell
@@ -74,6 +76,7 @@ The selected visual mode is stored locally.
 - Unit/dimensional plausibility checks with configurable warning/strict policy
 - BLQ/LLOQ handling options
 - Interactive Plotly graphs with clearer legends, units, axis titles, hover data, and cohort-friendly labeling
+- Larger primary Bayesian and antimicrobial graphs with therapeutic concentration bands, dose markers, and timeline-aware annotations
 
 ## NCA And Core PK
 
@@ -104,6 +107,7 @@ The Bayesian module remains an educational and research scaffold, but it now inc
 - weighted grid posterior approximation
 - CL/V/Ka/Q/Vp uncertainty summaries where applicable
 - observed-time prediction intervals
+- MAP plots moved to the top of the Bayesian output panel with dose markers, posterior interval bands, and optional therapeutic concentration shading
 - target-attainment probability scaffold
 - individual-subject and all-subject batch fitting
 - clinical readiness checklist
@@ -117,6 +121,8 @@ The Bayesian module remains an educational and research scaffold, but it now inc
 - Aminoglycoside Cmax/MIC and trough safety checks
 - Beta-lactam/time-dependent free %T>MIC evaluation
 - predicted total and free concentration curves
+- timeline-aware antimicrobial plots that distinguish observed levels, previous-regimen prediction, proposed future regimen, and the current date/time marker
+- optional graph concentration range shading with dotted high/low limits, kept separate from PK/PD targets such as AUC/MIC or Cmax/MIC
 - AUC24, AUC24/MIC, Cmax/Cmin, trough check, target status, and time-to-target estimate
 - reference dose strategies table for what-if regimen comparisons
 - aminoglycoside support for gentamicin, tobramycin, and amikacin
@@ -192,7 +198,7 @@ KineticRx includes single-subject and large multi-subject teaching datasets for:
 - pediatric busulfan
 - preclinical allometry across species
 
-These datasets are for testing and education, not clinical validation.
+Demo date/times are anchored relative to the current clock so observed concentrations appear historical and antimicrobial proposed regimens start prospectively after the last observed level. These datasets are for testing and education, not clinical validation.
 
 ## Safety And Validation Status
 

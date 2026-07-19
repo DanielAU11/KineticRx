@@ -503,6 +503,17 @@
                     Trough max mg/L
                     <input id="anti-trough-max" type="number" min="0" step="any" value="20">
                   </label>
+                  <label>
+                    Graph range low mg/L
+                    <input id="anti-range-low" type="number" min="0" step="any" value="10">
+                  </label>
+                  <label>
+                    Graph range high mg/L
+                    <input id="anti-range-high" type="number" min="0" step="any" value="20">
+                  </label>
+                </div>
+                <div class="helper-box">
+                  Evaluate Regimen simulates the entered future dose, interval, and infusion duration using the current subject PK estimate. Regimen start is the first future administration time; it anchors the x-axis, predicted calendar values, and time-to-target date/time labels. The graph range fields draw two green dotted concentration limits with transparent shading; they are visual concentration guides in mg/L, not AUC/MIC targets.
                 </div>
                 <section id="amino-nomogram-panel" class="conditional-panel hidden">
                   <div class="subpanel-title">Aminoglycoside Extended-Interval Nomogram</div>
@@ -567,11 +578,12 @@
               </section>
               <section class="win-panel color-panel green">
                 <div class="panel-title">Parameters & Predictions</div>
-                <div class="help-text">Target attainment compares the simulated regimen to the selected PK/PD endpoint. It is a teaching and study-design aid unless the model and assumptions have been locally validated.</div>
+                <div class="help-text">Target attainment compares the simulated regimen to the selected PK/PD endpoint. The plot shows observed historical levels, a muted historical prediction when dose history is available, and a colored future projection from the proposed regimen start. The vertical Now marker helps separate already-observed history from prospective dose planning.</div>
+                <div id="anti-chart" class="plotly-panel profile-plot feature-plot" aria-label="Antimicrobial concentration time plot"></div>
                 <div id="anti-results" class="results-grid"></div>
                 <div id="anti-pk-summary" class="anti-pk-summary"></div>
-                <div id="anti-chart" class="plotly-panel profile-plot compact-plot" aria-label="Antimicrobial concentration time plot"></div>
-                <div class="note-box">Graph guide: blue is total drug concentration. Teal is estimated free, unbound concentration: the fraction available to leave plasma and interact with the microbial target. The green dashed line is the organism MIC. The red dotted line is the total concentration needed for free drug to exceed the MIC after protein binding is considered.</div>
+                <div id="anti-vanco-summary" class="anti-vanco-summary"></div>
+                <div class="note-box">Graph guide: gray shows the previous regimen prediction when dose history is available; black points are observed concentrations; blue and teal show the proposed future total and free concentrations. Teal is estimated free, unbound drug: the fraction available to leave plasma and interact with the microbial target. The green dashed line is the organism MIC, the red dotted line is the total concentration needed for free drug to exceed MIC, and the green shaded band is the user-entered graph concentration range.</div>
                 <div class="workflow-subtitle">Patient Notes</div>
                 <div id="anti-note-list" class="workflow-note-list"></div>
                 <div class="workflow-note-entry">
@@ -934,10 +946,11 @@
 
               <section class="win-panel">
                 <div class="panel-title">Bayesian Output</div>
+                <div class="help-text">The Bayesian MAP graph compares measured concentrations with the individual fitted prediction. Dose markers show administration times, the pink band is the posterior prediction interval, and any therapeutic concentration range is displayed as a green shaded band so fit and clinical target can be judged together.</div>
+                <div id="bayes-chart" class="plotly-panel profile-plot feature-plot" aria-label="Bayesian fitted curve"></div>
                 <div id="clinical-workflow-panel" class="clinical-workflow-panel"></div>
                 <div id="bayes-results" class="results-grid compact"></div>
                 <div id="bayes-diagnostics" class="bayes-diagnostics"></div>
-                <div id="bayes-chart" class="plotly-panel profile-plot compact-plot" aria-label="Bayesian fitted curve"></div>
               </section>
             </div>
           </section>

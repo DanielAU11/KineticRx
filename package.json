@@ -4,8 +4,8 @@
   "description": "Retro Windows 98 pharmacokinetic desktop app.",
   "main": "main.cjs",
   "scripts": {
-    "start": "electron .",
-    "check": "node --check main.cjs && node --check preload.cjs && node --check app.js"
+    "start": "node scripts/start-electron.cjs",
+    "check": "node --check main.cjs && node --check preload.cjs && node --check app.js && node --check scripts/start-electron.cjs"
   },
   "keywords": [
     "pharmacokinetics",
