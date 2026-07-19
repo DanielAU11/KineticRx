@@ -9,6 +9,7 @@ const state = {
   antimicrobial: null,
   aminoglycosideNomogram: null,
   pendingAntiSubject: "",
+  pendingBayesSubject: "",
   dataColumnVisibility: {},
   dataEditTimer: null,
   bayesAutoFitTimer: null,
@@ -36,6 +37,11 @@ const statFields = [
   "Age",
   "Height",
   "CrCl",
+  "SCr",
+  "PMA",
+  "PNA",
+  "Hematocrit",
+  "Albumin",
   "BMI",
   "BSA",
 ];
@@ -51,11 +57,16 @@ const fixedStatFieldUnits = {
   Age: () => "years",
   Height: () => "cm",
   CrCl: () => "mL/min",
+  SCr: () => "mg/dL",
+  PMA: () => "weeks",
+  PNA: () => "days",
+  Hematocrit: () => "%",
+  Albumin: () => "g/dL",
   BMI: () => "kg/m^2",
   BSA: () => "m^2",
 };
 
-const statsCovariateFields = ["Weight", "Age", "Height", "CrCl", "BMI", "BSA"];
+const statsCovariateFields = ["Weight", "Age", "Height", "CrCl", "SCr", "PMA", "PNA", "Hematocrit", "Albumin", "BMI", "BSA"];
 const statsPkParameterFields = ["CL/F", "Vd/F", "AUC last", "AUC infinity", "Cmax", "Ke", "Half-life"];
 
 const dataColumns = [
@@ -68,6 +79,13 @@ const dataColumns = [
   { field: "age", label: "Age", type: "number", group: "covariate", compact: true },
   { field: "height", label: "Height", type: "number", group: "covariate", compact: false },
   { field: "crcl", label: "CrCl", type: "number", group: "covariate", compact: true },
+  { field: "scr", label: "SCr", type: "number", group: "covariate", compact: false },
+  { field: "pma", label: "PMA", type: "number", group: "covariate", compact: false },
+  { field: "pna", label: "PNA", type: "number", group: "covariate", compact: false },
+  { field: "hematocrit", label: "Hct", type: "number", group: "covariate", compact: false },
+  { field: "albumin", label: "Albumin", type: "number", group: "covariate", compact: false },
+  { field: "bsa", label: "BSA", type: "number", group: "covariate", compact: false },
+  { field: "cyp3a5", label: "CYP3A5", type: "text", group: "covariate", compact: false },
   { field: "route", label: "Route", type: "text", group: "dose", compact: false },
   { field: "infusion", label: "Infusion", type: "number", group: "dose", compact: true },
   { field: "actualTime", label: "Actual Time", type: "text", group: "time", compact: false },
@@ -386,11 +404,11 @@ const specialPopulationTemplates = [
       const age = clamp(ctx.age || 50, 18, 85);
       const genotypeCl = cyp === "extensive" ? 45 : cyp === "intermediate" ? 29.5 : 19.8;
       return {
-        cl: roundTo(clamp(genotypeCl * (bsa / 1.8) ** 0.75 * (40 / hct) ** 0.4 * (age / 50) ** -0.15, 3, 80), 0.1),
-        v: roundTo(clamp(690 * (bsa / 1.8), 100, 2500), 1),
+        cl: roundTo(clamp(genotypeCl * (bsa / 1.8) ** 0.75 * (40 / hct) ** 0.4 * (age / 50) ** -0.15, 3, 80) / 1000, 0.0001),
+        v: roundTo(clamp(690 * (bsa / 1.8), 100, 2500) / 1000, 0.001),
         ka: 3.6,
-        q: 20,
-        vp: 500,
+        q: 0.02,
+        vp: 0.5,
         residualCv: 25,
         clCv: 45,
         vCv: 50,
@@ -451,6 +469,51 @@ const demoCatalog = {
     ],
     settings: { dose: 4.02, doseUnits: "mg/kg", timeUnits: "hr", concUnits: "mg/L", terminalPoints: 4 },
   },
+  tacrolimusTransplantPopulation: {
+    workflow: "general-pk",
+    label: "Large tacrolimus CYP3A5 transplant cohort",
+    description: "Twenty-four renal-transplant TDM subjects with oral doses, trough/peak-ish samples, genotype, hematocrit, albumin, BSA, renal function, and age spread.",
+    source: "Literature-informed synthetic cohort for tacrolimus CYP3A5/BSA Bayesian-template testing; not a validated clinical dosing dataset.",
+    rows: makeTacrolimusTransplantRows(),
+    settings: { dose: 4, doseUnits: "mg", timeUnits: "hr", concUnits: "ng/mL", terminalPoints: 4 },
+    bayesian: { model: "oral", template: "tacrolimus-cyp3a5-renal-transplant", subject: "TAC-012" },
+  },
+  cyclosporineTransplantPopulation: {
+    workflow: "general-pk",
+    label: "Large cyclosporine transplant TDM cohort",
+    description: "Twenty transplant subjects with oral cyclosporine dosing, C0/C2-style samples, hematocrit, albumin, age, BSA, and renal-function covariates.",
+    source: "Synthetic teaching cohort for transplant TDM model-card and oral Bayesian workflow testing.",
+    rows: makeCyclosporineTransplantRows(),
+    settings: { dose: 175, doseUnits: "mg", timeUnits: "hr", concUnits: "ng/mL", terminalPoints: 4 },
+    bayesian: { model: "oral", subject: "CSA-010" },
+  },
+  antiepilepticTdmPopulation: {
+    workflow: "general-pk",
+    label: "Large antiepileptic TDM cohort",
+    description: "Twenty-six subjects with oral antiepileptic concentrations, albumin/renal covariates, dose history, and variable sparse sampling for TDM education.",
+    source: "Synthetic teaching cohort for antiepileptic model-card testing and PopPK/Stats exploration.",
+    rows: makeAntiepilepticTdmRows(),
+    settings: { dose: 1000, doseUnits: "mg", timeUnits: "hr", concUnits: "mg/L", terminalPoints: 4 },
+    bayesian: { model: "oral", subject: "AED-013" },
+  },
+  busulfanPediatricPopulation: {
+    workflow: "general-pk",
+    label: "Large pediatric busulfan BSA cohort",
+    description: "Twenty-four pediatric conditioning subjects with IV infusion dose events, rich early samples, BSA, age, weight, and protocol-style assay notes.",
+    source: "Literature-informed synthetic cohort for busulfan BSA template testing; not a protocol-validated dataset.",
+    rows: makeBusulfanPediatricRows(),
+    settings: { dose: 80, doseUnits: "mg", timeUnits: "hr", concUnits: "mg/L", terminalPoints: 4 },
+    bayesian: { model: "custom-iv-infusion", template: "busulfan-pediatric-bsa", subject: "BUS-012" },
+  },
+  preclinicalAllometryPopulation: {
+    workflow: "general-pk",
+    label: "Large preclinical species allometry set",
+    description: "Mouse, rat, rabbit, dog, and monkey IV datasets with species-scale weights, rich sampling, and intentional allometric clearance trends.",
+    source: "Synthetic preclinical PK cohort for NCA, PopPK/Stats, 3D covariate viewer, and animal-human conversion testing.",
+    rows: makePreclinicalAllometryRows(),
+    settings: { dose: 10, doseUnits: "mg/kg", timeUnits: "hr", concUnits: "ng/mL", terminalPoints: 4 },
+    bayesian: { model: "iv", subject: "RAT-004" },
+  },
   vancomycinTdm: {
     workflow: "antimicrobial",
     label: "Vancomycin adult TDM cases",
@@ -492,6 +555,94 @@ const demoCatalog = {
       targetMax: 600,
       troughMax: 20,
     },
+  },
+  vancomycinObesePopulation: {
+    workflow: "antimicrobial",
+    label: "Large obese/super-obese vancomycin cohort",
+    description: "Twenty-four obese adult vancomycin TDM subjects with weight 95-230 kg, renal-function spread, SCr, timed peaks/troughs, and AUC/MIC testing.",
+    source: "Literature-informed synthetic cohort for obese vancomycin population-template testing; not a clinical validation dataset.",
+    rows: makeVancomycinObeseRows(),
+    settings: { dose: 1750, doseUnits: "mg", timeUnits: "hr", concUnits: "mg/L", terminalPoints: 4 },
+    antimicrobial: {
+      drug: "vancomycin",
+      subject: "VOB-012",
+      dose: 1750,
+      tau: 12,
+      infusion: 2,
+      mic: 1,
+      binding: 50,
+      targetMetric: "auc-mic",
+      targetMin: 400,
+      targetMax: 600,
+      troughMax: 20,
+    },
+    bayesian: { model: "vancomycin-infusion", template: "vanco-obese-crass", subject: "VOB-012" },
+  },
+  vancomycinNeonatePopulation: {
+    workflow: "antimicrobial",
+    label: "Large neonatal vancomycin cohort",
+    description: "Twenty-two neonate/infant subjects with PMA, PNA, SCr, weight, exact infusion events, and sparse TDM levels.",
+    source: "Literature-informed synthetic neonatal cohort for vancomycin maturation-template testing; neonatal specialist validation required.",
+    rows: makeVancomycinNeonateRows(),
+    settings: { dose: 45, doseUnits: "mg", timeUnits: "hr", concUnits: "mg/L", terminalPoints: 4 },
+    antimicrobial: {
+      drug: "vancomycin",
+      subject: "VNEO-011",
+      dose: 45,
+      tau: 12,
+      infusion: 1,
+      mic: 1,
+      binding: 50,
+      targetMetric: "auc-mic",
+      targetMin: 400,
+      targetMax: 600,
+      troughMax: 15,
+    },
+    bayesian: { model: "vancomycin-infusion", template: "vanco-neonate-frymoyer", subject: "VNEO-011" },
+  },
+  gentamicinNeonatePopulation: {
+    workflow: "antimicrobial",
+    label: "Large neonatal gentamicin cohort",
+    description: "Twenty-four neonate/infant gentamicin subjects with PMA/PNA/SCr covariates, dose events, random levels, and trough safety testing.",
+    source: "Literature-informed synthetic cohort for neoGent-style template testing; two-compartment surrogate, not a validated engine.",
+    rows: makeGentamicinNeonateRows(),
+    settings: { dose: 14, doseUnits: "mg", timeUnits: "hr", concUnits: "mg/L", terminalPoints: 4 },
+    antimicrobial: makeAminoglycosideDemoSettings("gentamicin", "GNEO-012", 14, 1, 0.5, 8, 12),
+    aminoglycoside: { weight: 3.1, mgKg: 4.5, level: 2.1, hours: 8, nomogram: "auto" },
+    bayesian: { model: "custom-2comp-infusion", template: "gentamicin-neonate-neogent", subject: "GNEO-012" },
+  },
+  amikacinIcuPopulation: {
+    workflow: "antimicrobial",
+    label: "Large ICU amikacin renal-function cohort",
+    description: "Twenty-four ICU subjects with renal-function spread, high-dose amikacin infusion events, peak/random/trough levels, and two-compartment template testing.",
+    source: "Literature-informed synthetic ICU cohort for amikacin template and Cmax/MIC workflow testing.",
+    rows: makeAmikacinIcuRows(),
+    settings: { dose: 1500, doseUnits: "mg", timeUnits: "hr", concUnits: "mg/L", terminalPoints: 4 },
+    antimicrobial: makeAminoglycosideDemoSettings("amikacin", "AICU-012", 1500, 4, 1, 8, 12),
+    aminoglycoside: { weight: 82, mgKg: 18, level: 18, hours: 8, nomogram: "auto" },
+    bayesian: { model: "custom-2comp-infusion", template: "amikacin-icu-renal", subject: "AICU-012" },
+  },
+  betaLactamCritIllPopulation: {
+    workflow: "antimicrobial",
+    label: "Large beta-lactam critical-care cohort",
+    description: "Twenty ICU beta-lactam subjects with intermittent/prolonged infusions, renal covariates, albumin, MIC assumptions, and free %T>MIC testing.",
+    source: "Synthetic critical-care beta-lactam PK/PD cohort for time-above-MIC workflow testing.",
+    rows: makeBetaLactamCritIllRows(),
+    settings: { dose: 2000, doseUnits: "mg", timeUnits: "hr", concUnits: "mg/L", terminalPoints: 4 },
+    antimicrobial: {
+      drug: "beta-lactam",
+      subject: "BLAC-010",
+      dose: 2000,
+      tau: 8,
+      infusion: 3,
+      mic: 4,
+      binding: 20,
+      targetMetric: "ft-mic",
+      targetMin: 50,
+      targetMax: 100,
+      troughMax: 80,
+    },
+    bayesian: { model: "custom-iv-infusion", subject: "BLAC-010" },
   },
   gentamicinHartford: {
     workflow: "antimicrobial",
@@ -685,6 +836,442 @@ function makeAminoglycosideDemoSettings(drug, subject, dose, mic, infusion, targ
   };
 }
 
+function makeVancomycinObeseRows() {
+  const rows = [];
+  for (let i = 1; i <= 24; i += 1) {
+    const subject = `VOB-${String(i).padStart(3, "0")}`;
+    const age = 31 + ((i * 5) % 50);
+    const weight = roundTo(95 + ((i * 23) % 128), 0.1);
+    const height = 158 + ((i * 7) % 35);
+    const crcl = roundTo(clamp(35 + ((i * 19) % 150) - Math.max(age - 65, 0) * 0.7, 18, 210), 0.1);
+    const scr = roundTo(clamp(0.55 + (100 / Math.max(crcl, 20)) + ((i % 5) - 2) * 0.08, 0.5, 3.2), 0.01);
+    const tau = crcl < 45 ? 24 : crcl < 75 ? 18 : 12;
+    const infusion = weight > 150 ? 2.5 : weight > 120 ? 2 : 1.5;
+    const dose = clamp(Math.round((weight * (crcl < 45 ? 10 : 13)) / 250) * 250, 1000, 3000);
+    const cl = roundTo(clamp(3.7 * (crcl / 90) ** 0.65 * (weight / 100) ** 0.25 * (age / 55) ** -0.18 * residualFactor(i, 1, 0.12), 0.8, 11.5), 0.01);
+    const v = roundTo(clamp(0.62 * weight * residualFactor(i, 2, 0.08), 45, 170), 0.1);
+    const shared = {
+      weight,
+      age,
+      height,
+      crcl,
+      scr,
+      bsa: bsaFromWeightHeight(weight, height),
+      route: "IV infusion",
+      infusion,
+      assay: i % 3 === 0 ? "LC-MS/MS vancomycin assay" : "clinical immunoassay",
+      matrix: "serum",
+      micSource: i % 4 === 0 ? "Etest MIC 1 mg/L" : "broth microdilution assumed MIC 1 mg/L",
+    };
+    addDoseSeries(rows, subject, { dose, tau, infusion, count: 6, shared });
+    [tau + infusion + 1, tau * 2 - 0.4, tau * 3 + infusion + 0.75, tau * 4 - 0.3, tau * 5 - 0.5].forEach((time, obsIndex) => {
+      addObservation(rows, subject, time, concentrationBySuperposition(time, { dose, tau, infusion, cl, v }), shared, i, obsIndex, 0.09);
+    });
+  }
+  return rows;
+}
+
+function makeVancomycinNeonateRows() {
+  const rows = [];
+  for (let i = 1; i <= 22; i += 1) {
+    const subject = `VNEO-${String(i).padStart(3, "0")}`;
+    const weight = roundTo(0.75 + ((i * 37) % 58) / 10, 0.01);
+    const pma = roundTo(27 + ((i * 5) % 24), 0.1);
+    const pna = 1 + ((i * 11) % 90);
+    const age = roundTo(pna / 365, 0.01);
+    const height = roundTo(34 + weight * 8 + (i % 4), 0.1);
+    const scr = roundTo(clamp(0.25 + (50 - pma) * 0.025 + (18 - Math.min(pna, 18)) * 0.012 + (i % 3) * 0.03, 0.18, 1.6), 0.01);
+    const maturation = 1 / (1 + (pma / 34.8) ** -4.53);
+    const cl = roundTo(clamp(0.345 * (weight / 2.9) ** 0.75 * maturation * (1 / scr) ** 0.267 * residualFactor(i, 1, 0.1), 0.015, 1.6), 0.001);
+    const v = roundTo(clamp(0.72 * weight * residualFactor(i, 2, 0.08), 0.3, 9), 0.01);
+    const tau = pma < 30 || scr > 1.1 ? 24 : pma < 36 ? 18 : 12;
+    const infusion = 1;
+    const dose = roundTo(weight * (pma < 34 ? 12.5 : 15), 1);
+    const shared = {
+      weight,
+      age,
+      height,
+      scr,
+      pma,
+      pna,
+      route: "IV infusion",
+      infusion,
+      assay: "neonatal vancomycin immunoassay",
+      matrix: "serum",
+      micSource: "assumed MIC 1 mg/L; neonatal protocol review required",
+    };
+    addDoseSeries(rows, subject, { dose, tau, infusion, count: 5, shared });
+    [tau + infusion + 1, tau * 2 - 0.25, tau * 3 + infusion + 1.5, tau * 4 - 0.2].forEach((time, obsIndex) => {
+      addObservation(rows, subject, time, concentrationBySuperposition(time, { dose, tau, infusion, cl, v }), shared, i, obsIndex, 0.11);
+    });
+  }
+  return rows;
+}
+
+function makeGentamicinNeonateRows() {
+  const rows = [];
+  for (let i = 1; i <= 24; i += 1) {
+    const subject = `GNEO-${String(i).padStart(3, "0")}`;
+    const weight = roundTo(0.9 + ((i * 29) % 52) / 10, 0.01);
+    const pma = roundTo(28 + ((i * 4) % 28), 0.1);
+    const pna = 1 + ((i * 13) % 120);
+    const scr = roundTo(clamp(0.25 + (48 - pma) * 0.018 + (i % 5) * 0.03, 0.15, 1.4), 0.01);
+    const maturation = clamp((pma / 40) ** 1.5 * (1 + Math.min(pna, 60) / 180) * (0.6 / scr) ** 0.25, 0.25, 2.2);
+    const params = {
+      cl: roundTo(clamp(6.2 * (weight / 70) ** 0.75 * maturation * residualFactor(i, 1, 0.12), 0.015, 2.2), 0.001),
+      v: roundTo(clamp(26.5 * (weight / 70) * residualFactor(i, 2, 0.08), 0.2, 14), 0.01),
+      q: roundTo(clamp(2.2 * (weight / 70) ** 0.75, 0.01, 1.5), 0.001),
+      vp: roundTo(clamp(21.2 * (weight / 70), 0.15, 12), 0.01),
+    };
+    const tau = pma < 32 || scr > 0.9 ? 48 : pma < 38 ? 36 : 24;
+    const infusion = 0.5;
+    const dose = roundTo(weight * (pma < 34 ? 4 : 5), 0.1);
+    const shared = {
+      weight,
+      age: roundTo(pna / 365, 0.01),
+      scr,
+      pma,
+      pna,
+      route: "IV infusion",
+      infusion,
+      assay: "gentamicin immunoassay",
+      matrix: "serum",
+      micSource: "assumed MIC 1 mg/L for teaching",
+    };
+    const doseEvents = addDoseSeries(rows, subject, { dose, tau, infusion, count: 4, shared });
+    [0.75, 6 + (i % 5), tau - 0.5, tau + 0.75, tau * 2 - 0.5].forEach((time, obsIndex) => {
+      addObservation(rows, subject, time, predictTwoCompartmentInfusion(time, params, doseEvents), shared, i, obsIndex, 0.12);
+    });
+  }
+  return rows;
+}
+
+function makeAmikacinIcuRows() {
+  const rows = [];
+  for (let i = 1; i <= 24; i += 1) {
+    const subject = `AICU-${String(i).padStart(3, "0")}`;
+    const age = 19 + ((i * 6) % 68);
+    const weight = roundTo(45 + ((i * 17) % 75), 0.1);
+    const height = 150 + ((i * 7) % 40);
+    const crcl = roundTo(clamp(12 + ((i * 23) % 138), 8, 160), 0.1);
+    const scr = roundTo(clamp(0.55 + 90 / Math.max(crcl, 12), 0.5, 5.5), 0.01);
+    const tau = crcl < 25 ? 48 : crcl < 55 ? 36 : 24;
+    const infusion = 1;
+    const dose = Math.round(weight * (crcl > 90 ? 25 : crcl > 45 ? 20 : 15) / 50) * 50;
+    const params = {
+      cl: roundTo(clamp(0.055 * crcl * (weight / 75) ** 0.2 * residualFactor(i, 1, 0.15), 0.08, 11), 0.01),
+      v: roundTo(clamp(0.28 * weight * residualFactor(i, 2, 0.1), 8, 45), 0.1),
+      q: roundTo(clamp(0.035 * crcl, 0.05, 7), 0.01),
+      vp: roundTo(clamp(0.18 * weight, 5, 35), 0.1),
+    };
+    const shared = {
+      weight,
+      age,
+      height,
+      crcl,
+      scr,
+      bsa: bsaFromWeightHeight(weight, height),
+      albumin: roundTo(1.8 + ((i * 5) % 22) / 10, 0.1),
+      route: "IV infusion",
+      infusion,
+      assay: "amikacin immunoassay",
+      matrix: "serum",
+      micSource: i % 3 === 0 ? "isolate MIC 8 mg/L" : "assumed MIC 4 mg/L",
+    };
+    const doseEvents = addDoseSeries(rows, subject, { dose, tau, infusion, count: 4, shared });
+    [1.5, 6 + (i % 4), 12, tau - 0.5, tau + 1.5].forEach((time, obsIndex) => {
+      addObservation(rows, subject, time, predictTwoCompartmentInfusion(time, params, doseEvents), shared, i, obsIndex, 0.1);
+    });
+  }
+  return rows;
+}
+
+function makeBetaLactamCritIllRows() {
+  const rows = [];
+  for (let i = 1; i <= 20; i += 1) {
+    const subject = `BLAC-${String(i).padStart(3, "0")}`;
+    const age = 22 + ((i * 7) % 62);
+    const weight = roundTo(48 + ((i * 13) % 70), 0.1);
+    const height = 152 + ((i * 6) % 38);
+    const crcl = roundTo(clamp(18 + ((i * 31) % 165), 8, 190), 0.1);
+    const albumin = roundTo(1.7 + ((i * 4) % 22) / 10, 0.1);
+    const tau = crcl > 130 ? 6 : crcl < 35 ? 12 : 8;
+    const infusion = crcl > 120 ? 4 : 3;
+    const dose = crcl > 130 ? 2000 : crcl < 35 ? 1000 : 2000;
+    const cl = roundTo(clamp(0.06 * crcl * residualFactor(i, 1, 0.18), 0.5, 16), 0.01);
+    const v = roundTo(clamp(0.32 * weight * (albumin < 2.5 ? 1.25 : 1) * residualFactor(i, 2, 0.08), 10, 55), 0.1);
+    const shared = {
+      weight,
+      age,
+      height,
+      crcl,
+      scr: roundTo(clamp(0.5 + 80 / Math.max(crcl, 10), 0.45, 6), 0.01),
+      albumin,
+      bsa: bsaFromWeightHeight(weight, height),
+      route: "extended IV infusion",
+      infusion,
+      assay: "beta-lactam LC-MS/MS",
+      matrix: "plasma",
+      micSource: i % 4 === 0 ? "isolate MIC 8 mg/L" : "assumed MIC 4 mg/L",
+    };
+    addDoseSeries(rows, subject, { dose, tau, infusion, count: 6, shared });
+    [infusion - 0.1, tau / 2, tau - 0.25, tau * 2 + infusion - 0.1, tau * 3 - 0.25].forEach((time, obsIndex) => {
+      addObservation(rows, subject, time, concentrationBySuperposition(time, { dose, tau, infusion, cl, v }), shared, i, obsIndex, 0.12);
+    });
+  }
+  return rows;
+}
+
+function makeTacrolimusTransplantRows() {
+  const rows = [];
+  for (let i = 1; i <= 24; i += 1) {
+    const subject = `TAC-${String(i).padStart(3, "0")}`;
+    const age = 20 + ((i * 5) % 58);
+    const weight = roundTo(48 + ((i * 11) % 65), 0.1);
+    const height = 150 + ((i * 7) % 42);
+    const hct = roundTo(26 + ((i * 3) % 22), 0.1);
+    const albumin = roundTo(2.5 + ((i * 5) % 20) / 10, 0.1);
+    const cyp3a5 = i % 5 === 0 ? "extensive" : i % 3 === 0 ? "intermediate" : "poor";
+    const bsa = bsaFromWeightHeight(weight, height);
+    const cl = roundTo(clamp((cyp3a5 === "extensive" ? 45 : cyp3a5 === "intermediate" ? 29.5 : 19.8) * (bsa / 1.8) ** 0.75 * (40 / hct) ** 0.4 * (age / 50) ** -0.15 * residualFactor(i, 1, 0.15), 5, 75) / 1000, 0.0001);
+    const v = roundTo(clamp(690 * (bsa / 1.8) * residualFactor(i, 2, 0.12), 180, 1800) / 1000, 0.001);
+    const ka = 3.6;
+    const dose = cyp3a5 === "extensive" ? 6 : cyp3a5 === "intermediate" ? 4 : 3;
+    const tau = 12;
+    const shared = {
+      weight,
+      age,
+      height,
+      crcl: roundTo(35 + ((i * 17) % 85), 0.1),
+      hematocrit: hct,
+      albumin,
+      bsa,
+      cyp3a5,
+      route: "oral immediate release",
+      infusion: 0,
+      assay: i % 4 === 0 ? "LC-MS/MS tacrolimus whole blood" : "tacrolimus immunoassay whole blood",
+      matrix: "whole blood",
+    };
+    addOralDoseSeries(rows, subject, { dose, tau, count: 8, shared });
+    [12, 13.5, 24, 36, 48, 72, 96].forEach((time, obsIndex) => {
+      addObservation(rows, subject, time, oralRepeatedConcentration(time, { dose, tau, cl, v, ka }), shared, i, obsIndex, 0.16);
+    });
+  }
+  return rows;
+}
+
+function makeCyclosporineTransplantRows() {
+  const rows = [];
+  for (let i = 1; i <= 20; i += 1) {
+    const subject = `CSA-${String(i).padStart(3, "0")}`;
+    const age = 18 + ((i * 6) % 62);
+    const weight = roundTo(45 + ((i * 13) % 72), 0.1);
+    const height = 150 + ((i * 9) % 40);
+    const hct = roundTo(28 + ((i * 4) % 20), 0.1);
+    const bsa = bsaFromWeightHeight(weight, height);
+    const dose = Math.round((2.5 * weight) / 25) * 25;
+    const tau = 12;
+    const cl = roundTo(clamp(22 * (bsa / 1.8) ** 0.75 * (40 / hct) ** 0.2 * residualFactor(i, 1, 0.18), 6, 55) / 1000, 0.0001);
+    const v = roundTo(clamp(260 * (bsa / 1.8) * residualFactor(i, 2, 0.15), 80, 750) / 1000, 0.001);
+    const ka = 1.1 + (i % 4) * 0.25;
+    const shared = {
+      weight,
+      age,
+      height,
+      crcl: roundTo(30 + ((i * 19) % 95), 0.1),
+      hematocrit: hct,
+      albumin: roundTo(2.8 + ((i * 3) % 17) / 10, 0.1),
+      bsa,
+      route: "oral capsule",
+      infusion: 0,
+      assay: "cyclosporine whole-blood immunoassay",
+      matrix: "whole blood",
+    };
+    addOralDoseSeries(rows, subject, { dose, tau, count: 7, shared });
+    [12, 14, 24, 26, 36, 48, 72].forEach((time, obsIndex) => {
+      addObservation(rows, subject, time, oralRepeatedConcentration(time, { dose, tau, cl, v, ka }), shared, i, obsIndex, 0.15);
+    });
+  }
+  return rows;
+}
+
+function makeAntiepilepticTdmRows() {
+  const rows = [];
+  for (let i = 1; i <= 26; i += 1) {
+    const subject = `AED-${String(i).padStart(3, "0")}`;
+    const age = 6 + ((i * 4) % 72);
+    const weight = roundTo(18 + ((i * 9) % 82), 0.1);
+    const height = 95 + ((i * 8) % 95);
+    const albumin = roundTo(2.4 + ((i * 5) % 22) / 10, 0.1);
+    const dose = Math.round(weight * (12 + (i % 5) * 2) / 50) * 50;
+    const tau = i % 3 === 0 ? 8 : 12;
+    const cl = roundTo(clamp(2.4 * (weight / 70) ** 0.75 * (age < 12 ? 1.35 : 1) * (albumin < 3 ? 1.15 : 1) * residualFactor(i, 1, 0.18), 0.4, 8), 0.01);
+    const v = roundTo(clamp(0.65 * weight * residualFactor(i, 2, 0.12), 8, 85), 0.1);
+    const ka = 0.7 + (i % 4) * 0.18;
+    const shared = {
+      weight,
+      age,
+      height,
+      crcl: roundTo(45 + ((i * 11) % 100), 0.1),
+      albumin,
+      bsa: bsaFromWeightHeight(weight, height),
+      route: "oral tablet/suspension",
+      infusion: 0,
+      assay: i % 2 === 0 ? "antiepileptic LC-MS/MS panel" : "clinical immunoassay",
+      matrix: "serum",
+    };
+    addOralDoseSeries(rows, subject, { dose, tau, count: 8, shared });
+    [tau - 0.25, tau + 2, tau * 2 - 0.25, tau * 3 - 0.5, tau * 4 + 1, tau * 5 - 0.5].forEach((time, obsIndex) => {
+      addObservation(rows, subject, time, oralRepeatedConcentration(time, { dose, tau, cl, v, ka }), shared, i, obsIndex, 0.14);
+    });
+  }
+  return rows;
+}
+
+function makeBusulfanPediatricRows() {
+  const rows = [];
+  for (let i = 1; i <= 24; i += 1) {
+    const subject = `BUS-${String(i).padStart(3, "0")}`;
+    const age = roundTo(0.4 + ((i * 7) % 170) / 10, 0.1);
+    const weight = roundTo(5 + ((i * 6) % 55), 0.1);
+    const height = roundTo(58 + weight * 2 + ((i * 3) % 28), 0.1);
+    const bsa = bsaFromWeightHeight(weight, height);
+    const infusion = 2;
+    const tau = 6;
+    const dose = roundTo(100 * bsa, 1);
+    const infantFactor = age <= 1 ? 0.78 : age <= 3 ? 1.08 : 1;
+    const cl = roundTo(clamp(5.47 * bsa * infantFactor * residualFactor(i, 1, 0.12), 0.25, 18), 0.01);
+    const v = roundTo(clamp(0.65 * weight * residualFactor(i, 2, 0.1), 1.5, 60), 0.1);
+    const shared = {
+      weight,
+      age,
+      height,
+      bsa,
+      albumin: roundTo(2.8 + ((i * 5) % 18) / 10, 0.1),
+      route: "IV infusion",
+      infusion,
+      assay: "busulfan GC/MS or LC-MS/MS",
+      matrix: "plasma",
+    };
+    addDoseSeries(rows, subject, { dose, tau, infusion, count: 5, shared });
+    [2.1, 2.5, 3, 4, 5, 6, 8].forEach((time, obsIndex) => {
+      addObservation(rows, subject, time, concentrationBySuperposition(time, { dose, tau, infusion, cl, v }), shared, i, obsIndex, 0.1);
+    });
+  }
+  return rows;
+}
+
+function makePreclinicalAllometryRows() {
+  const rows = [];
+  const species = [
+    ["mouse", 0.022, 0.08, 0.018],
+    ["rat", 0.25, 0.42, 0.09],
+    ["rabbit", 2.2, 1.8, 0.75],
+    ["dog", 10, 5.2, 3.5],
+    ["monkey", 4.5, 2.8, 1.7],
+  ];
+  species.forEach(([speciesName, typicalWeight, clRef, vRef], speciesIndex) => {
+    for (let i = 1; i <= 8; i += 1) {
+      const subject = `${speciesName.toUpperCase().slice(0, 3)}-${String(i).padStart(3, "0")}`;
+      const weight = roundTo(typicalWeight * residualFactor(i, speciesIndex + 1, 0.22), typicalWeight < 0.1 ? 0.001 : 0.01);
+      const doseMgKg = 10;
+      const dose = roundTo(doseMgKg * weight, weight < 0.1 ? 0.001 : 0.01);
+      const cl = roundTo(clRef * (weight / typicalWeight) ** 0.75 * residualFactor(i, 2, 0.12), 0.001);
+      const v = roundTo(vRef * (weight / typicalWeight) * residualFactor(i, 3, 0.1), 0.001);
+      const shared = {
+        weight,
+        route: "IV bolus",
+        infusion: 0,
+        assay: "validated LC-MS/MS preclinical assay",
+        matrix: "plasma",
+        micSource: speciesName,
+      };
+      rows.push({
+        subject,
+        time: 0,
+        concentration: "",
+        dose,
+        evid: 1,
+        actualOffsetMinutes: 0,
+        ...shared,
+      });
+      [0.083, 0.25, 0.5, 1, 2, 4, 8, 12, 24].forEach((time, obsIndex) => {
+        addObservation(rows, subject, time, (dose / v) * Math.exp(-(cl / v) * time) * 1000, shared, i + speciesIndex * 10, obsIndex, 0.1);
+      });
+    }
+  });
+  return rows;
+}
+
+function addDoseSeries(rows, subject, { dose, tau, infusion, count, shared }) {
+  const events = [];
+  for (let doseIndex = 0; doseIndex < count; doseIndex += 1) {
+    const event = {
+      subject,
+      time: roundTo(tau * doseIndex, 0.01),
+      concentration: "",
+      dose,
+      evid: 1,
+      actualOffsetMinutes: doseIndex % 2 === 0 ? 0 : 3,
+      ...shared,
+    };
+    rows.push(event);
+    events.push({ time: event.time, dose, infusion });
+  }
+  return events;
+}
+
+function addOralDoseSeries(rows, subject, { dose, tau, count, shared }) {
+  for (let doseIndex = 0; doseIndex < count; doseIndex += 1) {
+    rows.push({
+      subject,
+      time: roundTo(tau * doseIndex, 0.01),
+      concentration: "",
+      dose,
+      evid: 1,
+      actualOffsetMinutes: doseIndex % 2 === 0 ? 0 : 5,
+      ...shared,
+    });
+  }
+}
+
+function addObservation(rows, subject, time, concentration, shared, subjectIndex, obsIndex, residualScale) {
+  const rounded = roundTo(
+    Math.max(0.00001, concentration * residualFactor(subjectIndex, obsIndex + 3, residualScale)),
+    concentration > 100 ? 1 : concentration > 10 ? 0.1 : concentration > 1 ? 0.01 : concentration > 0.1 ? 0.001 : 0.0001
+  );
+  rows.push({
+    subject,
+    time: roundTo(time, 0.01),
+    concentration: rounded,
+    dose: 0,
+    evid: 0,
+    actualOffsetMinutes: ((subjectIndex + obsIndex) % 5 - 2) * 4,
+    ...shared,
+  });
+}
+
+function oralRepeatedConcentration(time, { dose, tau, cl, v, ka }) {
+  const k = cl / v;
+  let concentration = 0;
+  for (let doseTime = 0; doseTime <= time; doseTime += tau) {
+    const dt = time - doseTime;
+    if (dt < 0) continue;
+    concentration += Math.abs(ka - k) < 0.000001
+      ? (dose / v) * k * dt * Math.exp(-k * dt)
+      : (dose * ka / (v * (ka - k))) * (Math.exp(-k * dt) - Math.exp(-ka * dt));
+  }
+  return concentration;
+}
+
+function residualFactor(subjectIndex, obsIndex, scale = 0.1) {
+  return 1 + ((((subjectIndex * 17 + obsIndex * 11) % 17) - 8) / 8) * scale;
+}
+
+function bsaFromWeightHeight(weight, height) {
+  return roundTo(Math.sqrt((weight * height) / 3600), 0.01);
+}
+
 const speciesKm = {
   mouse: { label: "Mouse", km: 3, weight: 0.02 },
   rat: { label: "Rat", km: 6, weight: 0.15 },
@@ -814,6 +1401,7 @@ function cacheElements() {
   els.pkChart = document.getElementById("pk-chart");
   els.bayesChart = document.getElementById("bayes-chart");
   els.reportOutput = document.getElementById("report-output");
+  els.analysisIntent = document.getElementById("analysis-intent");
 }
 
 function bindEvents() {
@@ -869,6 +1457,11 @@ function bindEvents() {
   document.getElementById("run-conversion").addEventListener("click", renderConversion);
   document.getElementById("redraw-plot").addEventListener("click", drawObservedProfile);
   document.getElementById("plot-subject-mode").addEventListener("change", drawObservedProfile);
+  els.analysisIntent?.addEventListener("change", () => {
+    renderDashboard();
+    updateReport();
+    setStatus(`Analysis workflow: ${analysisIntentLabel(effectiveAnalysisIntent())}`);
+  });
   document.getElementById("fit-bayes").addEventListener("click", fitBayesianModel);
   document.getElementById("load-be-demo").addEventListener("click", loadBeDemo);
   document.getElementById("run-be").addEventListener("click", runBioequivalence);
@@ -1062,7 +1655,7 @@ function currentDataEntrySubject() {
 
 function knownSubjectDefaults(subject) {
   const profile = state.profiles.find((item) => String(item.subject) === String(subject)) || {};
-  const fields = ["weight", "age", "height", "crcl", "route", "infusion", "assay", "matrix", "micSource"];
+  const fields = ["weight", "age", "height", "crcl", "scr", "pma", "pna", "hematocrit", "albumin", "bsa", "cyp3a5", "route", "infusion", "assay", "matrix", "micSource"];
   return Object.fromEntries(fields.map((field) => [
     field,
     latestSubjectFieldValue(subject, field) || profile[field] || (field === "matrix" ? "plasma" : ""),
@@ -1159,6 +1752,17 @@ function applyDemoConfiguration(demo) {
     }
   }
 
+  if (demo.bayesian) {
+    if (demo.bayesian.model) setValue("bayes-model", demo.bayesian.model);
+    if (demo.bayesian.template) {
+      setValue("bayes-pop-template", demo.bayesian.template);
+      applyPopulationTemplate();
+    } else {
+      state.activePopulationTemplate = null;
+    }
+    if (demo.bayesian.subject) state.pendingBayesSubject = demo.bayesian.subject;
+  }
+
   if (demo.aminoglycoside) {
     setValue("amino-weight", demo.aminoglycoside.weight);
     setValue("amino-mgkg", demo.aminoglycoside.mgKg);
@@ -1233,8 +1837,8 @@ function renderDataColumnControls() {
 
 function applyColumnPreset(preset) {
   const compactFields = new Set(dataColumns.filter((column) => column.compact).map((column) => column.field));
-  const covariateFields = new Set(["subject", "time", "concentration", "dose", "evid", "weight", "age", "height", "crcl"]);
-  const clinicalFields = new Set(["subject", "time", "actualTime", "concentration", "dose", "evid", "weight", "age", "crcl", "route", "infusion", "assay", "matrix", "micSource"]);
+  const covariateFields = new Set(["subject", "time", "concentration", "dose", "evid", "weight", "age", "height", "crcl", "scr", "pma", "pna", "hematocrit", "albumin", "bsa", "cyp3a5"]);
+  const clinicalFields = new Set(["subject", "time", "actualTime", "concentration", "dose", "evid", "weight", "age", "crcl", "scr", "route", "infusion", "assay", "matrix", "micSource"]);
   dataColumns.forEach((column) => {
     if (preset === "all") state.dataColumnVisibility[column.field] = true;
     if (preset === "compact") state.dataColumnVisibility[column.field] = compactFields.has(column.field);
@@ -1470,6 +2074,13 @@ function extractRows(cells) {
     age: findColumn(header, ["age"]),
     height: findColumn(header, ["height", "ht"]),
     crcl: findColumn(header, ["crcl", "creatinineclearance"]),
+    scr: findColumn(header, ["scr", "serumcreatinine", "creatinine"]),
+    pma: findColumn(header, ["pma", "postmenstrualage"]),
+    pna: findColumn(header, ["pna", "postnatalage"]),
+    hematocrit: findColumn(header, ["hematocrit", "hct"]),
+    albumin: findColumn(header, ["albumin"]),
+    bsa: findColumn(header, ["bsa", "bodysurfacearea"]),
+    cyp3a5: findColumn(header, ["cyp3a5", "cyp"]),
     route: findColumn(header, ["route", "adminroute"]),
     infusion: findColumn(header, ["infusion", "duration", "infusionduration", "tinf"]),
     actualTime: findColumn(header, ["actualtime", "sampletime", "collectiontime", "actualsampletime"]),
@@ -1491,6 +2102,13 @@ function extractRows(cells) {
       age: valueAt(row, indices.age, ""),
       height: valueAt(row, indices.height, ""),
       crcl: valueAt(row, indices.crcl, ""),
+      scr: valueAt(row, indices.scr, ""),
+      pma: valueAt(row, indices.pma, ""),
+      pna: valueAt(row, indices.pna, ""),
+      hematocrit: valueAt(row, indices.hematocrit, ""),
+      albumin: valueAt(row, indices.albumin, ""),
+      bsa: valueAt(row, indices.bsa, ""),
+      cyp3a5: valueAt(row, indices.cyp3a5, ""),
       route: valueAt(row, indices.route, ""),
       infusion: valueAt(row, indices.infusion, ""),
       actualTime: valueAt(row, indices.actualTime, ""),
@@ -1593,6 +2211,13 @@ function getCleanData() {
         age: toNumber(row.age),
         height: toNumber(row.height),
         crcl: toNumber(row.crcl),
+        scr: toNumber(row.scr),
+        pma: toNumber(row.pma),
+        pna: toNumber(row.pna),
+        hematocrit: toNumber(row.hematocrit),
+        albumin: toNumber(row.albumin),
+        bsa: toNumber(row.bsa),
+        cyp3a5: String(row.cyp3a5 || ""),
         route: String(row.route || ""),
         infusion: toNumber(row.infusion),
         assay: String(row.assay || ""),
@@ -2050,11 +2675,17 @@ function updateSubjectSelect() {
 function updateBayesianSubjectSelect(subjects = state.subjectResults.map((row) => row.subject)) {
   if (!els.bayesSubject) return;
   const current = els.bayesSubject.value || "all";
+  const pending = state.pendingBayesSubject;
   els.bayesSubject.innerHTML = [
     `<option value="all">All analyzed subjects</option>`,
     ...subjects.map((subject) => `<option value="${escapeAttr(subject)}">Subject ${escapeHtml(subject)}</option>`),
   ].join("");
-  els.bayesSubject.value = current === "all" || subjects.includes(current) ? current : "all";
+  if (subjects.includes(pending)) {
+    els.bayesSubject.value = pending;
+    state.pendingBayesSubject = "";
+  } else {
+    els.bayesSubject.value = current === "all" || subjects.includes(current) ? current : "all";
+  }
 }
 
 function syncSubjectSelectors() {
@@ -2257,11 +2888,35 @@ function initializeStatsSelectors() {
   document.getElementById("stats-z").value = "Vd/F";
 }
 
+function effectiveAnalysisIntent() {
+  const selected = els.analysisIntent?.value || "auto";
+  if (selected === "individual" || selected === "cohort") return selected;
+  const subjectsWithAnalysis = state.subjectResults.length;
+  const subjectsInData = new Set(getCleanData().map((row) => row.subject)).size;
+  const subjectCount = Math.max(subjectsWithAnalysis, subjectsInData);
+  return subjectCount <= 1 ? "individual" : "cohort";
+}
+
+function analysisIntentLabel(intent = effectiveAnalysisIntent()) {
+  return intent === "cohort"
+    ? "Cohort / drug analysis"
+    : "Individual TDM / model fit";
+}
+
+function analysisIntentGuidance(intent = effectiveAnalysisIntent()) {
+  if (intent === "cohort") {
+    return "Cohort mode summarizes between-subject variability, covariate signals, and drug-level PK behavior. Use PopPK/Stats, NCA tables, outlier checks, and validation reports before drawing study-level conclusions.";
+  }
+  return "Individual mode focuses on a single subject's dose history, exact sample times, Bayesian MAP fit, posterior uncertainty, and dose advice against the selected model. Use cohort plots only as context.";
+}
+
 function renderDashboard() {
   const rows = getCleanData();
   const observed = rows.filter(isObservation);
+  const intent = effectiveAnalysisIntent();
   const modelReady = modelLibrary.filter((model) => !/not implemented/i.test(model.validationStatus)).length;
   const cards = [
+    ["Workflow", analysisIntentLabel(intent), intent === "cohort" ? "ok" : "warn"],
     ["Subjects", state.subjectResults.length],
     ["PK rows", rows.length],
     ["Samples", observed.length],
@@ -2273,6 +2928,7 @@ function renderDashboard() {
   ];
   els.dashboardCards.innerHTML = cards.map(resultCard).join("");
   const readiness = [
+    { level: "ok", text: analysisIntentGuidance(intent) },
     { level: "ok", text: "Source-controlled desktop app with reproducible package-lock dependency state." },
     { level: modelReady ? "ok" : "warn", text: "Model library currently contains governed model cards; drug-specific validated Bayesian engines still require external validation." },
     { level: state.validationResults.some((row) => row.status !== "Pass") ? "warn" : "ok", text: "Internal NCA checks are available; Phoenix/Pumas/NONMEM/mrgsolve equivalence requires imported reference outputs." },
@@ -2377,13 +3033,20 @@ function readPopulationTemplateCovariatesForSubject(subject) {
     age: firstFinite(rows.map((row) => row.age)),
     height: firstFinite(rows.map((row) => row.height)),
     crcl: firstFinite(rows.map((row) => row.crcl)),
+    scr: firstFinite(rows.map((row) => row.scr)),
+    pma: firstFinite(rows.map((row) => row.pma)),
+    pna: firstFinite(rows.map((row) => row.pna)),
+    hct: firstFinite(rows.map((row) => row.hematocrit)),
+    albumin: firstFinite(rows.map((row) => row.albumin)),
+    bsa: firstFinite(rows.map((row) => row.bsa)),
   };
   const weight = rowCovariates.weight || toNumber(profile.weight);
   const age = rowCovariates.age || toNumber(profile.age);
   const height = rowCovariates.height || toNumber(profile.height);
   const crcl = rowCovariates.crcl || toNumber(profile.crcl);
   const estimatedBsa = estimateBsa(weight, height);
-  const bsa = Number.isFinite(estimatedBsa) ? estimatedBsa : readNumber("pop-bsa", NaN);
+  const bsa = rowCovariates.bsa || (Number.isFinite(estimatedBsa) ? estimatedBsa : readNumber("pop-bsa", NaN));
+  const cyp3a5 = rows.find((row) => valuePresent(row.cyp3a5))?.cyp3a5 || valueOf("pop-cyp3a5");
   if (Number.isFinite(bsa) && String(subject) === String((els.bayesSubject?.value === "all" ? state.subjectResults[0]?.subject : els.bayesSubject?.value))) {
     setValue("pop-bsa", roundTo(bsa, 0.01));
   }
@@ -2394,12 +3057,12 @@ function readPopulationTemplateCovariatesForSubject(subject) {
     height,
     crcl,
     bsa,
-    scr: readNumber("pop-scr", 1),
-    pma: readNumber("pop-pma", 40),
-    pna: readNumber("pop-pna", 7),
-    hct: readNumber("pop-hct", 40),
-    albumin: readNumber("pop-albumin", 3.5),
-    cyp3a5: valueOf("pop-cyp3a5"),
+    scr: rowCovariates.scr || readNumber("pop-scr", 1),
+    pma: rowCovariates.pma || readNumber("pop-pma", 40),
+    pna: rowCovariates.pna || readNumber("pop-pna", 7),
+    hct: rowCovariates.hct || readNumber("pop-hct", 40),
+    albumin: rowCovariates.albumin || readNumber("pop-albumin", 3.5),
+    cyp3a5,
   };
 }
 
@@ -3727,7 +4390,18 @@ function buildStatRows() {
   return state.subjectResults.map((result) => {
     const subjectRows = clean.filter((row) => row.subject === result.subject);
     const profile = state.profiles.find((item) => item.subject === result.subject);
-    const first = subjectRows.find((row) => Number.isFinite(row.weight) || Number.isFinite(row.age) || Number.isFinite(row.height) || Number.isFinite(row.crcl)) || {};
+    const first = subjectRows.find((row) => [
+      row.weight,
+      row.age,
+      row.height,
+      row.crcl,
+      row.scr,
+      row.pma,
+      row.pna,
+      row.hematocrit,
+      row.albumin,
+      row.bsa,
+    ].some(Number.isFinite)) || {};
     const profileWeight = toNumber(profile?.weight);
     const profileAge = toNumber(profile?.age);
     const profileHeight = toNumber(profile?.height);
@@ -3750,8 +4424,13 @@ function buildStatRows() {
       Age: Number.isFinite(first.age) ? first.age : profileAge,
       Height: height,
       CrCl: Number.isFinite(first.crcl) ? first.crcl : profileCrcl,
+      SCr: first.scr,
+      PMA: first.pma,
+      PNA: first.pna,
+      Hematocrit: first.hematocrit,
+      Albumin: first.albumin,
       BMI: calculateBmi(weight, height),
-      BSA: calculateBsa(weight, height),
+      BSA: Number.isFinite(first.bsa) ? first.bsa : calculateBsa(weight, height),
     };
   });
 }
@@ -3909,6 +4588,26 @@ function statFieldUnit(field) {
   return fixedStatFieldUnits[field]?.() || "";
 }
 
+function plotAxisTitle(text) {
+  return { text, standoff: 12 };
+}
+
+function plotLabelMode(count, maxLabeled = 14) {
+  return count <= maxLabeled ? "markers+text" : "markers";
+}
+
+function rankedAxisTicks(count, maxTicks = 12) {
+  if (count <= maxTicks) {
+    const tickvals = Array.from({ length: count }, (_, index) => index + 1);
+    return { tickmode: "array", tickvals, ticktext: tickvals.map(String) };
+  }
+  const step = Math.max(1, Math.ceil(count / maxTicks));
+  const tickvals = [];
+  for (let index = 1; index <= count; index += step) tickvals.push(index);
+  if (tickvals[tickvals.length - 1] !== count) tickvals.push(count);
+  return { tickmode: "array", tickvals, ticktext: tickvals.map(String) };
+}
+
 function clearanceUnit() {
   const volume = volumeUnit();
   const time = valueOf("time-units") || "time";
@@ -3963,7 +4662,7 @@ function chooseBestStatsPair(rows) {
 }
 
 function chooseBestStatsTriple(rows) {
-  const candidates = ["Weight", "CrCl", "Age", "Height", "BMI", "BSA", "AUC last", "Cmax", "CL/F", "Vd/F", "Half-life"];
+  const candidates = ["Weight", "CrCl", "SCr", "PMA", "PNA", "Age", "Height", "Hematocrit", "Albumin", "BMI", "BSA", "AUC last", "Cmax", "CL/F", "Vd/F", "Half-life"];
   let best = null;
   candidates.forEach((xField) => {
     candidates.forEach((yField) => {
@@ -4054,16 +4753,17 @@ function drawStatsScatter(rows, xField, yField, regression) {
   const xValues = plotRows.map((row) => row.x);
   const minX = Math.min(...xValues);
   const maxX = Math.max(...xValues);
+  const showLabels = plotRows.length <= 14;
   const traces = [{
     type: "scatter",
-    mode: "markers+text",
+    mode: plotLabelMode(plotRows.length),
     name: "Subjects",
     x: xValues,
     y: plotRows.map((row) => row.y),
     text: plotRows.map((row) => row.subject),
-    textposition: "top center",
+    textposition: showLabels ? "top center" : undefined,
     marker: {
-      size: 10,
+      size: plotRows.length > 40 ? 7 : 10,
       color: "#0080ff",
       line: { color: "#000000", width: 1 },
     },
@@ -4084,7 +4784,11 @@ function drawStatsScatter(rows, xField, yField, regression) {
     `${yField} vs ${xField}`,
     axisTitleForStatField(xField),
     axisTitleForStatField(yField),
-    { margin: { l: 68, r: 24, t: 52, b: 58 } }
+    {
+      margin: { l: 78, r: 34, t: 62, b: 92 },
+      xaxis: { title: plotAxisTitle(axisTitleForStatField(xField)) },
+      yaxis: { title: plotAxisTitle(axisTitleForStatField(yField)) },
+    }
   ), plotlyConfig("kineticrx_correlation_plot"));
 }
 
@@ -4103,22 +4807,31 @@ function drawStatsWaterfall(rows, param) {
   }
   const values = plotRows.map((row) => row[param]);
   const summary = summarizeValues(values);
+  const ranks = plotRows.map((_, index) => index + 1);
+  const percentFromMedian = values.map((value) => summary.median ? ((value - summary.median) / summary.median) * 100 : NaN);
+  const ticks = rankedAxisTicks(plotRows.length);
   Plotly.react(els.statsWaterfall, [{
     type: "bar",
     name: param,
-    x: plotRows.map((row) => row.subject),
+    x: ranks,
     y: values,
     marker: {
       color: values.map((value) => value >= summary.median ? "#356df3" : "#14c8b7"),
       line: { color: "#000000", width: 1 },
     },
-    customdata: values.map((value) => summary.median ? ((value - summary.median) / summary.median) * 100 : NaN),
-    hovertemplate: `Subject %{x}<br>${axisTitleForStatField(param)}: %{y:.4g}<br>Difference from median %{customdata:.2f}%<extra></extra>`,
+    customdata: plotRows.map((row, index) => [row.subject, percentFromMedian[index]]),
+    hovertemplate: `Rank %{x}<br>Subject %{customdata[0]}<br>${axisTitleForStatField(param)}: %{y:.4g}<br>Difference from median %{customdata[1]:.2f}%<extra></extra>`,
   }], retroPlotLayout(
     `${param} Subject Variability`,
-    "Subject",
+    `Subjects ranked by ${axisTitleForStatField(param)}`,
     axisTitleForStatField(param),
     {
+      margin: { l: 78, r: 28, t: 62, b: 94 },
+      xaxis: {
+        ...ticks,
+        title: plotAxisTitle(`Subject rank, lowest to highest ${axisTitleForStatField(param)}`),
+        tickangle: 0,
+      },
       shapes: [{
         type: "line",
         xref: "paper",
@@ -4319,34 +5032,40 @@ function draw3dCovariates() {
     els.covariate3d.innerHTML = `<div class="note-box">Joint density surface needs at least three subjects with numeric ${escapeHtml(xField)} and ${escapeHtml(yField)}. Showing subject scatter when possible.</div>`;
   }
 
-  Plotly.newPlot(els.covariate3d, [{
+  const showLabels = plotRows.length <= 18;
+  Plotly.react(els.covariate3d, [{
     type: "scatter3d",
-    mode: "markers+text",
+    mode: showLabels ? "markers+text" : "markers",
     x: plotRows.map((row) => row[xField]),
     y: plotRows.map((row) => row[yField]),
     z: plotRows.map((row) => row[zField]),
     text: plotRows.map((row) => row.subject),
-    textposition: "top center",
+    textposition: showLabels ? "top center" : undefined,
     marker: {
       size: 6,
       color: plotRows.map((row) => row[yField]),
       colorscale: "Portland",
       line: { color: "#000000", width: 1 },
+      colorbar: { title: { text: axisTitleForStatField(yField) } },
     },
     hovertemplate: `Subject %{text}<br>${axisTitleForStatField(xField)}: %{x:.4g}<br>${axisTitleForStatField(yField)}: %{y:.4g}<br>${axisTitleForStatField(zField)}: %{z:.4g}<extra></extra>`,
   }], {
-    margin: { l: 0, r: 0, b: 0, t: 8 },
+    title: {
+      text: `3D Covariate Viewer: ${zField} by ${xField} and ${yField}`,
+      font: { family: "Tahoma, Arial, sans-serif", size: 14, color: "#000080" },
+      x: 0.02,
+      xanchor: "left",
+    },
+    margin: { l: 0, r: 24, b: 0, t: 46 },
     paper_bgcolor: "#ffffff",
     plot_bgcolor: "#ffffff",
     scene: {
-      xaxis: { title: axisTitleForStatField(xField) },
-      yaxis: { title: axisTitleForStatField(yField) },
-      zaxis: { title: axisTitleForStatField(zField) },
+      xaxis: { title: { text: axisTitleForStatField(xField), font: { size: 12 } }, gridcolor: "#d0d0d0", backgroundcolor: "#ffffff" },
+      yaxis: { title: { text: axisTitleForStatField(yField), font: { size: 12 } }, gridcolor: "#d0d0d0", backgroundcolor: "#ffffff" },
+      zaxis: { title: { text: axisTitleForStatField(zField), font: { size: 12 } }, gridcolor: "#d0d0d0", backgroundcolor: "#ffffff" },
+      camera: { eye: { x: 1.55, y: 1.45, z: 1.1 } },
     },
-  }, {
-    responsive: true,
-    displaylogo: false,
-  });
+  }, plotlyConfig("kineticrx_3d_covariate_viewer"));
 }
 
 function fitBayesianModel(options = {}) {
@@ -5524,35 +6243,37 @@ function retroPlotLayout(title, xTitle, yTitle, extra = {}) {
     paper_bgcolor: "#ffffff",
     plot_bgcolor: "#ffffff",
     font: { family: "Tahoma, Arial, sans-serif", size: 12, color: "#111111" },
-    margin: { l: 62, r: 24, t: 54, b: 52 },
+    margin: { l: 72, r: 28, t: 58, b: 84 },
     hovermode: "closest",
     dragmode: "pan",
     legend: {
       orientation: "h",
-      yanchor: "bottom",
-      y: 1.02,
-      xanchor: "right",
-      x: 1,
+      yanchor: "top",
+      y: -0.2,
+      xanchor: "center",
+      x: 0.5,
       bgcolor: "rgba(255,255,255,0.86)",
       bordercolor: "#808080",
       borderwidth: 1,
     },
     xaxis: {
-      title: xTitle,
+      title: plotAxisTitle(xTitle),
       gridcolor: "#d0d0d0",
       zerolinecolor: "#808080",
       linecolor: "#000000",
       mirror: true,
       ticks: "outside",
+      automargin: true,
     },
     yaxis: {
-      title: yTitle,
+      title: plotAxisTitle(yTitle),
       gridcolor: "#d0d0d0",
       zerolinecolor: "#808080",
       linecolor: "#000000",
       mirror: true,
       ticks: "outside",
       rangemode: "tozero",
+      automargin: true,
     },
   };
 
@@ -5608,27 +6329,30 @@ function drawJointDensitySurface(plotRows, xField, yField) {
     hovertemplate: `${axisTitleForStatField(xField)}: %{x:.4g}<br>${axisTitleForStatField(yField)}: %{y:.4g}<br>${zTitle}: %{z:.4g}<extra></extra>`,
   }, {
     type: "scatter3d",
-    mode: "markers+text",
+    mode: showLabels ? "markers+text" : "markers",
     name: "Subjects",
     x,
     y,
     z: x.map(() => 0),
     text: plotRows.map((row) => row.subject),
-    textposition: "top center",
+    textposition: showLabels ? "top center" : undefined,
     marker: { size: 4, color: "#000080", line: { color: "#ffffff", width: 1 } },
     hovertemplate: `Subject %{text}<br>${axisTitleForStatField(xField)}: %{x:.4g}<br>${axisTitleForStatField(yField)}: %{y:.4g}<br>${zTitle}: %{z:.4g}<extra></extra>`,
   }], {
-    margin: { l: 0, r: 0, b: 0, t: 28 },
+    margin: { l: 0, r: 24, b: 0, t: 46 },
     paper_bgcolor: "#ffffff",
     plot_bgcolor: "#ffffff",
     scene: {
-      xaxis: { title: axisTitleForStatField(xField) },
-      yaxis: { title: axisTitleForStatField(yField) },
-      zaxis: { title: zTitle },
+      xaxis: { title: { text: axisTitleForStatField(xField), font: { size: 12 } }, gridcolor: "#d0d0d0", backgroundcolor: "#ffffff" },
+      yaxis: { title: { text: axisTitleForStatField(yField), font: { size: 12 } }, gridcolor: "#d0d0d0", backgroundcolor: "#ffffff" },
+      zaxis: { title: { text: zTitle, font: { size: 12 } }, gridcolor: "#d0d0d0", backgroundcolor: "#ffffff" },
+      camera: { eye: { x: 1.55, y: 1.45, z: 1.1 } },
     },
     title: {
       text: `Joint Density Surface: ${yField} vs ${xField}`,
       font: { family: "Tahoma, Arial, sans-serif", size: 14, color: "#000080" },
+      x: 0.02,
+      xanchor: "left",
     },
   }, plotlyConfig("kineticrx_joint_density_surface"));
 }
@@ -6009,6 +6733,7 @@ function drawPdfOverview(ctx, y) {
   const data = getCleanData();
   const usesDateTime = data.some((row) => row.timeIsDate);
   const rows = [
+    ["Analysis workflow", analysisIntentLabel(effectiveAnalysisIntent())],
     ["Analyzed subjects", state.subjectResults.length],
     ["Observation rows", data.filter(isObservation).length],
     ["Dose units", valueOf("dose-units")],
@@ -6389,9 +7114,9 @@ function tableRows(rows) {
 
 function downloadImportTemplates() {
   const ehrTemplate = [
-    "Subject,Drug,Route,Dose,DoseUnits,EVID,NominalTime,ActualTime,InfusionDuration,Concentration,ConcUnits,Weight,Age,Height,CrCl,Assay,Matrix,LLOQ,BLQMethod,MIC,MICSource",
-    "001,vancomycin,IV infusion,1000,mg,1,2026-07-18T08:00,2026-07-18T08:00,1,,mg/L,70,55,170,80,LC-MS/MS,serum,1,missing,1,Broth microdilution",
-    "001,vancomycin,,0,mg,0,2026-07-18T20:00,2026-07-18T20:12,,14.5,mg/L,70,55,170,80,LC-MS/MS,serum,1,missing,1,Broth microdilution",
+    "Subject,Drug,Route,Dose,DoseUnits,EVID,NominalTime,ActualTime,InfusionDuration,Concentration,ConcUnits,Weight,Age,Height,CrCl,SCr,PMA,PNA,Hematocrit,Albumin,BSA,CYP3A5,Assay,Matrix,LLOQ,BLQMethod,MIC,MICSource",
+    "001,vancomycin,IV infusion,1000,mg,1,2026-07-18T08:00,2026-07-18T08:00,1,,mg/L,70,55,170,80,0.9,,,,3.4,1.8,,LC-MS/MS,serum,1,missing,1,Broth microdilution",
+    "001,vancomycin,,0,mg,0,2026-07-18T20:00,2026-07-18T20:12,,14.5,mg/L,70,55,170,80,0.9,,,,3.4,1.8,,LC-MS/MS,serum,1,missing,1,Broth microdilution",
   ].join("\n");
   const limsTemplate = [
     "Subject,Analyte,Matrix,Assay,CollectionTime,ActualTime,Concentration,Units,LLOQ,BLQFlag",

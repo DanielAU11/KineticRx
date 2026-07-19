@@ -102,6 +102,11 @@
                     <select id="pk-demo-select" aria-label="General PK demo dataset">
                       <option value="indomethacinIv">Indomethacin IV real dataset</option>
                       <option value="theophylline">Theophylline real dataset</option>
+                      <option value="tacrolimusTransplantPopulation">Large tacrolimus CYP3A5 cohort</option>
+                      <option value="cyclosporineTransplantPopulation">Large cyclosporine transplant cohort</option>
+                      <option value="antiepilepticTdmPopulation">Large antiepileptic TDM cohort</option>
+                      <option value="busulfanPediatricPopulation">Large pediatric busulfan BSA cohort</option>
+                      <option value="preclinicalAllometryPopulation">Large preclinical allometry set</option>
                     </select>
                   </label>
                   <button id="load-pk-demo">Load PK Demo</button>
@@ -109,6 +114,11 @@
                     Antimicrobial TDM case
                     <select id="anti-demo-select" aria-label="Antimicrobial TDM demo dataset">
                       <option value="vancomycinPopulationStudy">Large vancomycin multipatient cohort</option>
+                      <option value="vancomycinObesePopulation">Large obese vancomycin cohort</option>
+                      <option value="vancomycinNeonatePopulation">Large neonatal vancomycin cohort</option>
+                      <option value="gentamicinNeonatePopulation">Large neonatal gentamicin cohort</option>
+                      <option value="amikacinIcuPopulation">Large ICU amikacin cohort</option>
+                      <option value="betaLactamCritIllPopulation">Large beta-lactam ICU cohort</option>
                       <option value="vancomycinTdm">Vancomycin TDM teaching case</option>
                       <option value="gentamicinHartford">Gentamicin nomogram teaching case</option>
                       <option value="tobramycinExtended">Tobramycin extended-interval teaching case</option>
@@ -140,6 +150,14 @@
                   For NCA, the terminal phase should usually contain visually log-linear declining concentrations. If the terminal R2 is poor or AUC extrapolated is high, half-life, clearance, and volume can become misleading even when AUClast is acceptable.
                 </div>
                 <div class="form-grid">
+                  <label>
+                    Analysis intent
+                    <select id="analysis-intent">
+                      <option value="auto">Auto-detect from data</option>
+                      <option value="individual">Individual subject TDM / Bayesian fit</option>
+                      <option value="cohort">Multi-subject cohort / drug analysis</option>
+                    </select>
+                  </label>
                   <label>
                     Dose
                     <input id="dose-input" type="number" min="0" step="any" value="1000">

@@ -2,6 +2,12 @@ const { app, BrowserWindow, Menu, shell } = require("electron");
 const path = require("node:path");
 
 let mainWindow;
+const appIcon = path.join(__dirname, "kineticrx.ico");
+
+app.setName("KineticRx");
+if (process.platform === "win32") {
+  app.setAppUserModelId("com.danielau11.kineticrx");
+}
 
 function createWindow() {
   mainWindow = new BrowserWindow({
@@ -11,6 +17,7 @@ function createWindow() {
     minHeight: 650,
     title: "KineticRx",
     backgroundColor: "#008080",
+    icon: appIcon,
     show: false,
     webPreferences: {
       preload: path.join(__dirname, "preload.cjs"),
