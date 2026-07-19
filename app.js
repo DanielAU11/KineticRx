@@ -1332,6 +1332,7 @@ const aminoglycosideNomograms = {
 
 document.addEventListener("DOMContentLoaded", () => {
   cacheElements();
+  loadThemeMode();
   bindEvents();
   loadProfiles();
   loadCustomBayesianModels();
@@ -1345,6 +1346,20 @@ document.addEventListener("DOMContentLoaded", () => {
   renderModelLibrary();
   runValidationChecks(false);
 });
+
+function loadThemeMode() {
+  const stored = localStorage.getItem("kineticRxThemeMode") || "classic";
+  applyThemeMode(stored, false);
+}
+
+function applyThemeMode(mode, persist = false) {
+  const normalized = mode === "clinical" ? "clinical" : "classic";
+  document.body.classList.toggle("theme-clinical", normalized === "clinical");
+  document.body.classList.toggle("theme-classic", normalized !== "clinical");
+  if (els.themeMode) els.themeMode.value = normalized;
+  if (persist) localStorage.setItem("kineticRxThemeMode", normalized);
+  if (window.Plotly) resizeVisiblePlots();
+}
 
 function cacheElements() {
   els.dataBody = document.getElementById("data-body");
@@ -1402,11 +1417,24 @@ function cacheElements() {
   els.bayesChart = document.getElementById("bayes-chart");
   els.reportOutput = document.getElementById("report-output");
   els.analysisIntent = document.getElementById("analysis-intent");
+  els.themeMode = document.getElementById("theme-mode");
+  els.workflowCommandCenter = document.getElementById("workflow-command-center");
+  els.clinicalWorkflowPanel = document.getElementById("clinical-workflow-panel");
+  els.bayesDiagnostics = document.getElementById("bayes-diagnostics");
 }
 
 function bindEvents() {
   document.querySelectorAll(".menu-item").forEach((button) => {
     button.addEventListener("click", () => showView(button.dataset.view));
+  });
+  els.themeMode?.addEventListener("change", () => {
+    applyThemeMode(els.themeMode.value, true);
+    setStatus(`Visual mode: ${els.themeMode.value === "clinical" ? "Clinical" : "Classic"}`);
+  });
+  els.workflowCommandCenter?.addEventListener("click", (event) => {
+    const action = event.target.dataset.workflowAction;
+    if (!action) return;
+    handleWorkflowAction(action);
   });
 
   document.getElementById("add-dose-row").addEventListener("click", () => {
@@ -2176,6 +2204,7 @@ function renderAnalysisOutputs() {
   updateSubjectSelect();
   syncSubjectSelectors();
   renderDashboard();
+  renderClinicalWorkflowPanel();
   renderModelLibrary();
   renderNcaResults();
   renderPkTable();
@@ -2184,6 +2213,7 @@ function renderAnalysisOutputs() {
   renderConversion();
   renderDiagnostics();
   renderStats();
+  renderBayesResults();
   evaluateAntimicrobialRegimen(false);
   renderAdminReadiness();
   drawObservedProfile();
@@ -2910,10 +2940,31 @@ function analysisIntentGuidance(intent = effectiveAnalysisIntent()) {
   return "Individual mode focuses on a single subject's dose history, exact sample times, Bayesian MAP fit, posterior uncertainty, and dose advice against the selected model. Use cohort plots only as context.";
 }
 
+function handleWorkflowAction(action) {
+  const actions = {
+    individual: () => {
+      setValue("analysis-intent", "individual");
+      renderDashboard();
+      showView("data-view");
+    },
+    cohort: () => {
+      setValue("analysis-intent", "cohort");
+      renderDashboard();
+      showView("stats-view");
+    },
+    fit: () => showView("bayes-view"),
+    anti: () => showView("anti-view"),
+    models: () => showView("models-view"),
+    report: () => showView("report-view"),
+  };
+  actions[action]?.();
+}
+
 function renderDashboard() {
   const rows = getCleanData();
   const observed = rows.filter(isObservation);
   const intent = effectiveAnalysisIntent();
+  renderWorkflowCommandCenter(intent, rows, observed);
   const modelReady = modelLibrary.filter((model) => !/not implemented/i.test(model.validationStatus)).length;
   const cards = [
     ["Workflow", analysisIntentLabel(intent), intent === "cohort" ? "ok" : "warn"],
@@ -2937,16 +2988,63 @@ function renderDashboard() {
   els.readinessList.innerHTML = readiness.map((item) => `<div class="diagnostic-item ${item.level}">${escapeHtml(item.text)}</div>`).join("");
 }
 
+function renderWorkflowCommandCenter(intent, rows, observed) {
+  if (!els.workflowCommandCenter) return;
+  const subjectCount = new Set(rows.map((row) => row.subject)).size;
+  const doseCount = rows.filter((row) => row.evid === 1).length;
+  const fit = state.bayes;
+  const bayesReady = fit?.fitQuality?.grade || fit?.batch;
+  const tdmTone = intent === "individual" ? "active" : "";
+  const cohortTone = intent === "cohort" ? "active" : "";
+  els.workflowCommandCenter.innerHTML = `
+    <article class="workflow-lane ${tdmTone}">
+      <div class="workflow-lane-title">Patient TDM / Precision Dosing</div>
+      <p>Use for one subject, exact dose history, timed levels, Bayesian MAP fit, target attainment, and a defensible clinical note.</p>
+      <div class="workflow-step-row">
+        ${workflowBadge("Data", doseCount && observed.length >= 2)}
+        ${workflowBadge("Model", Boolean(valueOf("bayes-model")))}
+        ${workflowBadge("Fit", bayesReady)}
+        ${workflowBadge("Decision", state.antimicrobial)}
+      </div>
+      <div class="toolbar workflow-actions">
+        <button type="button" data-workflow-action="individual">Use TDM Lane</button>
+        <button type="button" data-workflow-action="fit">Fit Bayesian PK</button>
+        <button type="button" data-workflow-action="anti">PK/PD Target</button>
+      </div>
+    </article>
+    <article class="workflow-lane ${cohortTone}">
+      <div class="workflow-lane-title">Cohort / Drug Study Analysis</div>
+      <p>Use for many subjects, NCA summaries, variability, covariate screening, preclinical translation, validation appendices, and study reports.</p>
+      <div class="workflow-step-row">
+        ${workflowBadge("Subjects", subjectCount >= 2)}
+        ${workflowBadge("NCA", state.subjectResults.length >= 2)}
+        ${workflowBadge("Stats", state.subjectResults.length >= 3)}
+        ${workflowBadge("Report", state.validationResults.length)}
+      </div>
+      <div class="toolbar workflow-actions">
+        <button type="button" data-workflow-action="cohort">Use Cohort Lane</button>
+        <button type="button" data-workflow-action="models">Review Models</button>
+        <button type="button" data-workflow-action="report">Build Report</button>
+      </div>
+    </article>
+  `;
+}
+
+function workflowBadge(label, ready) {
+  return `<span class="workflow-badge ${ready ? "ok" : "warn"}">${escapeHtml(label)}: ${ready ? "ready" : "review"}</span>`;
+}
+
 function renderModelLibrary() {
   const filter = document.getElementById("model-filter")?.value || "all";
   const models = modelLibrary.filter((model) => filter === "all" || model.area === filter);
   els.modelLibrary.innerHTML = models.map((model) => `
-    <article class="model-card">
+    <article class="model-card ${modelValidationMeta(model).className}">
       <div class="model-card-title">${escapeHtml(model.name)}</div>
       <div class="model-chip-row">
         <span>${escapeHtml(model.area)}</span>
         <span>${escapeHtml(model.drugClass)}</span>
-        <span>${escapeHtml(model.validationStatus)}</span>
+        <span>${escapeHtml(modelValidationMeta(model).label)}</span>
+        <span>${escapeHtml(modelCommercialReadiness(model))}</span>
       </div>
       <dl>
         <dt>Population</dt><dd>${escapeHtml(model.population)}</dd>
@@ -2955,17 +3053,68 @@ function renderModelLibrary() {
         <dt>Assay</dt><dd>${escapeHtml(model.assay)}</dd>
         <dt>Residual error</dt><dd>${escapeHtml(model.residualError)}</dd>
         <dt>Targets</dt><dd>${escapeHtml(model.targets)}</dd>
+        <dt>Validation</dt><dd>${escapeHtml(model.validationStatus)}</dd>
+        <dt>Registry gap</dt><dd>${escapeHtml(modelRegistryGap(model))}</dd>
         <dt>Citations</dt><dd>${escapeHtml(model.citations.join("; "))}</dd>
       </dl>
       ${model.bayesTemplate ? `<div class="toolbar model-card-actions"><button type="button" data-load-template="${escapeAttr(model.bayesTemplate)}">Load Template</button></div>` : ""}
     </article>
   `).join("");
+  const counts = summarizeModelValidationRegistry(models);
   const governance = [
+    { level: counts.locked ? "ok" : "warn", text: `Locked/externally validated models: ${counts.locked}. Literature/prototype/framework models: ${counts.notLocked}.` },
+    { level: "warn", text: "A sellable clinical library needs locked model versions, validation datasets, bias/imprecision metrics, assay scope, change-control history, and reviewer approval for each promoted model." },
     { level: "ok", text: "Every model card includes population, covariates, assay assumptions, residual error, citations, and validation status." },
     { level: "warn", text: "Cards marked prototype/framework must not be used as locked clinical models until external validation is completed." },
     { level: "warn", text: "Future model promotion should require version lock, test fixtures, reviewer signature, and change-control notes." },
   ];
-  els.modelGovernance.innerHTML = governance.map((item) => `<div class="diagnostic-item ${item.level}">${escapeHtml(item.text)}</div>`).join("");
+  els.modelGovernance.innerHTML = `
+    ${governance.map((item) => `<div class="diagnostic-item ${item.level}">${escapeHtml(item.text)}</div>`).join("")}
+    <div class="workflow-subtitle">Promotion Criteria</div>
+    <dl class="workflow-definition-list compact-definition-list">
+      <dt>Teaching</dt><dd>Equations/templates are transparent but not validated for decisions.</dd>
+      <dt>Research</dt><dd>Validated against local examples and suitable for exploratory analysis.</dd>
+      <dt>Internal</dt><dd>Locked version, reference outputs, analyst review, and site-specific assay/data-flow validation.</dd>
+      <dt>Clinical</dt><dd>External validation, institution approval, monitoring plan, audit trail, and change control.</dd>
+    </dl>
+  `;
+}
+
+function modelValidationMeta(model) {
+  const status = String(model.validationStatus || "").toLowerCase();
+  if (/externally validated|locked clinical|validated engine/.test(status) && !/not|pending|required/.test(status)) {
+    return { label: "Clinical candidate", className: "model-validated" };
+  }
+  if (/literature-informed|local validation|protocol validation/.test(status)) {
+    return { label: "Literature prior", className: "model-literature" };
+  }
+  if (/prototype|template/.test(status)) return { label: "Prototype", className: "model-prototype" };
+  return { label: "Framework", className: "model-framework" };
+}
+
+function modelCommercialReadiness(model) {
+  const meta = modelValidationMeta(model).label;
+  if (meta === "Clinical candidate") return "Buyer-ready after site setup";
+  if (meta === "Literature prior") return "Needs local validation";
+  if (meta === "Prototype") return "Research/teaching only";
+  return "Model-development scaffold";
+}
+
+function modelRegistryGap(model) {
+  const gaps = [];
+  if (!/bias|rmse|imprecision|validation dataset/i.test(model.validationStatus)) gaps.push("validation metrics");
+  if (!/version/i.test(model.validationStatus)) gaps.push("locked version");
+  if (!/review|approval|validated/i.test(model.validationStatus)) gaps.push("review signoff");
+  return gaps.length ? `Add ${gaps.join(", ")} before promotion.` : "Registry metadata appears promotion-ready.";
+}
+
+function summarizeModelValidationRegistry(models) {
+  return models.reduce((summary, model) => {
+    const meta = modelValidationMeta(model).label;
+    if (meta === "Clinical candidate") summary.locked += 1;
+    else summary.notLocked += 1;
+    return summary;
+  }, { locked: 0, notLocked: 0 });
 }
 
 function populatePopulationTemplateSelect() {
@@ -2995,6 +3144,51 @@ function renderCustomModelSelect() {
   els.customModelSelect.innerHTML = state.customBayesianModels.length
     ? state.customBayesianModels.map((model) => `<option value="${escapeAttr(model.id)}">${escapeHtml(model.name)}</option>`).join("")
     : `<option value="">No custom models saved</option>`;
+}
+
+function renderClinicalWorkflowPanel() {
+  if (!els.clinicalWorkflowPanel) return;
+  const selected = els.bayesSubject?.value || els.subjectSelect?.value || "all";
+  const rows = getCleanData().filter((row) => selected === "all" || row.subject === selected);
+  const observations = rows.filter(isObservation);
+  const doses = rows.filter((row) => row.evid === 1);
+  const hasDateTime = rows.some((row) => Number.isFinite(row.timestampMs));
+  const covariates = ["weight", "age", "crcl", "scr"].filter((field) => rows.some((row) => Number.isFinite(row[field])));
+  const fit = state.bayes;
+  const fitMatches = fit?.batch || (fit?.subject && (selected === "all" || String(fit.subject) === String(selected)));
+  const items = [
+    { label: "Dose history", ok: doses.length > 0, detail: `${doses.length} dose event(s)` },
+    { label: "TDM levels", ok: observations.length >= 2, detail: `${observations.length} measured concentration(s)` },
+    { label: "Actual timing", ok: hasDateTime, detail: hasDateTime ? "calendar timestamps available" : "elapsed-time only; verify collection timing" },
+    { label: "Covariates", ok: covariates.length >= 2, detail: covariates.length ? covariates.join(", ") : "none detected" },
+    { label: "Model/template", ok: Boolean(valueOf("bayes-model")), detail: state.activePopulationTemplate?.name || bayesianModelLabel(valueOf("bayes-model")) },
+    { label: "MAP fit", ok: fitMatches, detail: fitMatches ? bayesianFitSummaryText(fit) : "not fitted for this scope" },
+    { label: "Target decision", ok: Boolean(state.antimicrobial), detail: state.antimicrobial ? targetDecisionText(state.antimicrobial) : "optional; run PK/PD target attainment" },
+  ];
+  const readyCount = items.filter((item) => item.ok).length;
+  const tone = readyCount >= 6 ? "ok" : readyCount >= 4 ? "warn" : "error";
+  els.clinicalWorkflowPanel.innerHTML = `
+    <div class="workflow-card-title ${tone}">Clinical Readiness: ${readyCount}/${items.length} checks ready</div>
+    <div class="clinical-checklist">
+      ${items.map((item) => `
+        <div class="clinical-check ${item.ok ? "ok" : "warn"}">
+          <span>${item.ok ? "Ready" : "Review"}</span>
+          <strong>${escapeHtml(item.label)}</strong>
+          <small>${escapeHtml(item.detail)}</small>
+        </div>
+      `).join("")}
+    </div>
+  `;
+}
+
+function bayesianFitSummaryText(fit) {
+  if (!fit) return "not fitted";
+  if (fit.batch) return fit.fitQuality?.message || "batch fit available";
+  return fit.fitQuality ? `${fit.fitQuality.grade}; MAPE ${fmt(fit.fitQuality.mape)}%` : "fit available";
+}
+
+function targetDecisionText(anti) {
+  return `${anti.targetHit ? "target attained" : "target not attained"}; ${anti.troughOk ? "trough OK" : "trough high"}`;
 }
 
 function applyPopulationTemplate() {
@@ -3640,12 +3834,21 @@ function drawAminoglycosideNomogram(nomogram, hours, level, decision) {
     "Hours after infusion start (h)",
     `Random level (${nomogram.units})`,
     {
+      margin: { l: 72, r: 28, t: 86, b: 74 },
+      legend: {
+        yanchor: "bottom",
+        y: 1.03,
+        xanchor: "center",
+        x: 0.5,
+      },
       yaxis: { range: [0, Math.max(maxY, 1)] },
       xaxis: { range: [nomogram.sampleWindow[0], nomogram.sampleWindow[1]] },
       annotations: [{
-        x: nomogram.sampleWindow[0],
-        y: maxY,
-        xanchor: "left",
+        xref: "paper",
+        yref: "paper",
+        x: 0.99,
+        y: 0.99,
+        xanchor: "right",
         yanchor: "top",
         showarrow: false,
         text: "Educational screening nomogram; confirm with local policy.",
@@ -4589,7 +4792,7 @@ function statFieldUnit(field) {
 }
 
 function plotAxisTitle(text) {
-  return { text, standoff: 12 };
+  return { text, standoff: 18 };
 }
 
 function plotLabelMode(count, maxLabeled = 14) {
@@ -5668,6 +5871,8 @@ function concentrationFromDoseEvents(time, { cl, v, doses }) {
 
 function assessBayesianFit(data, predictions, residualCv) {
   const pairs = data.map((point, index) => ({
+    time: point.time,
+    timestampMs: point.timestampMs,
     observed: point.concentration,
     predicted: predictions[index]?.concentration,
   })).filter((pair) => pair.observed > 0 && pair.predicted > 0 && Number.isFinite(pair.predicted));
@@ -5676,21 +5881,30 @@ function assessBayesianFit(data, predictions, residualCv) {
   }
   const residuals = pairs.map((pair) => pair.predicted - pair.observed);
   const percentErrors = pairs.map((pair) => ((pair.predicted - pair.observed) / pair.observed) * 100);
+  const normalizedResiduals = pairs.map((pair) => (Math.log(pair.observed) - Math.log(pair.predicted)) / Math.max(residualCv, 0.01));
+  const residualRows = pairs.map((pair, index) => ({
+    ...pair,
+    residual: residuals[index],
+    percentError: percentErrors[index],
+    normalizedResidual: normalizedResiduals[index],
+  }));
   const rmse = Math.sqrt(average(residuals.map((value) => value * value)));
   const mape = average(percentErrors.map(Math.abs));
   const bias = average(percentErrors);
+  const maxAbsWeightedResidual = Math.max(...normalizedResiduals.map(Math.abs));
+  const outlierCount = normalizedResiduals.filter((value) => Math.abs(value) > 2).length;
   const observedMean = average(pairs.map((pair) => pair.observed));
   const ssTot = pairs.reduce((sum, pair) => sum + (pair.observed - observedMean) ** 2, 0);
   const ssErr = pairs.reduce((sum, pair) => sum + (pair.observed - pair.predicted) ** 2, 0);
   const r2 = ssTot > 0 ? 1 - ssErr / ssTot : NaN;
   const expectedError = Math.max(residualCv * 100, 5);
   if (mape <= Math.max(15, expectedError * 1.2) && Math.abs(bias) <= 10 && r2 >= 0.85) {
-    return { grade: "Good", level: "ok", rmse, mape, bias, r2, message: "Observed levels are close to model predictions with low bias." };
+    return { grade: "Good", level: "ok", rmse, mape, bias, r2, maxAbsWeightedResidual, outlierCount, residualRows, message: "Observed levels are close to model predictions with low bias." };
   }
   if (mape <= Math.max(30, expectedError * 2) && Math.abs(bias) <= 25 && r2 >= 0.55) {
-    return { grade: "Intermediate", level: "warn", rmse, mape, bias, r2, message: "Model is directionally useful, but residual error or bias needs review." };
+    return { grade: "Intermediate", level: "warn", rmse, mape, bias, r2, maxAbsWeightedResidual, outlierCount, residualRows, message: "Model is directionally useful, but residual error or bias needs review." };
   }
-  return { grade: "Poor", level: "error", rmse, mape, bias, r2, message: "Model predictions do not adequately describe the observed concentrations." };
+  return { grade: "Poor", level: "error", rmse, mape, bias, r2, maxAbsWeightedResidual, outlierCount, residualRows, message: "Model predictions do not adequately describe the observed concentrations." };
 }
 
 function bayesianModelLabel(model) {
@@ -5703,6 +5917,12 @@ function bayesianModelLabel(model) {
 
 function renderBayesResults() {
   const fit = state.bayes;
+  renderClinicalWorkflowPanel();
+  renderBayesianDiagnostics(fit);
+  if (!fit) {
+    els.bayesResults.innerHTML = resultCard(["Bayesian fit", "Not yet fitted", "warn"]);
+    return;
+  }
   const timeUnits = valueOf("time-units");
   const doseUnits = valueOf("dose-units");
   const concUnits = valueOf("conc-units");
@@ -5750,6 +5970,94 @@ function renderBayesResults() {
   }
   cards.push(["Objective", fmt(fit.score)]);
   els.bayesResults.innerHTML = cards.map(resultCard).join("");
+  renderClinicalWorkflowPanel();
+  renderBayesianDiagnostics(fit);
+}
+
+function renderBayesianDiagnostics(fit) {
+  if (!els.bayesDiagnostics) return;
+  if (!fit) {
+    els.bayesDiagnostics.innerHTML = `
+      <div class="workflow-subtitle">Fit Diagnostics</div>
+      <div class="note-box">Fit a Bayesian model to view residuals, posterior uncertainty, prediction interval coverage, and model-readiness warnings.</div>
+    `;
+    return;
+  }
+  if (fit.batch) {
+    const rows = (fit.subjects || []).map((subjectFit) => `
+      <tr class="${subjectFit.fitQuality?.level === "ok" ? "strategy-ok" : subjectFit.fitQuality?.level === "error" ? "strategy-error" : "strategy-warn"}">
+        <td>${escapeHtml(subjectFit.subject)}</td>
+        <td>${escapeHtml(subjectFit.fitQuality?.grade || "N/A")}</td>
+        <td>${fmt(subjectFit.fitQuality?.mape)}%</td>
+        <td>${fmt(subjectFit.fitQuality?.bias)}%</td>
+        <td>${fmt(subjectFit.fitQuality?.maxAbsWeightedResidual)}</td>
+      </tr>
+    `).join("");
+    els.bayesDiagnostics.innerHTML = `
+      <div class="workflow-subtitle">Batch Fit Diagnostics</div>
+      <div class="helper-box">Batch Bayesian mode fits each subject separately, then summarizes the cohort. Poor subjects should be reviewed for dose timing, sample timing, units, assay, covariates, and model mismatch before interpreting the cohort mean.</div>
+      <div class="table-wrap compact-wrap">
+        <table class="data-table">
+          <thead><tr><th>Subject</th><th>Fit</th><th>MAPE</th><th>Bias</th><th>Max |weighted residual|</th></tr></thead>
+          <tbody>${rows}</tbody>
+        </table>
+      </div>
+    `;
+    return;
+  }
+  const coverage = posteriorIntervalCoverage(fit);
+  const riskItems = bayesianRiskItems(fit);
+  const residualRows = (fit.fitQuality?.residualRows || []).map((row) => `
+    <tr class="${Math.abs(row.normalizedResidual) > 2 ? "strategy-warn" : ""}">
+      <td>${escapeHtml(formatResultTime(row.time, row.timestampMs))}</td>
+      <td>${fmt(row.observed)}</td>
+      <td>${fmt(row.predicted)}</td>
+      <td>${fmt(row.percentError)}%</td>
+      <td>${fmt(row.normalizedResidual)}</td>
+    </tr>
+  `).join("");
+  els.bayesDiagnostics.innerHTML = `
+    <div class="workflow-subtitle">Fit Diagnostics</div>
+    <div class="bayes-diagnostic-grid">
+      ${resultCard(["Prediction interval coverage", Number.isFinite(coverage) ? `${fmt(coverage)}%` : "N/A", Number.isFinite(coverage) && coverage >= 80 ? "ok" : "warn"])}
+      ${resultCard(["Max weighted residual", fmt(fit.fitQuality?.maxAbsWeightedResidual), fit.fitQuality?.maxAbsWeightedResidual <= 2 ? "ok" : "warn"])}
+      ${resultCard(["Residual outliers", fit.fitQuality?.outlierCount ?? "N/A", fit.fitQuality?.outlierCount ? "warn" : "ok"])}
+      ${resultCard(["Posterior PTA", `${fmt(fit.posterior?.targetAttainmentProbability)}%`])}
+    </div>
+    <div class="diagnostics-list compact-diagnostics">
+      ${riskItems.map((item) => `<div class="diagnostic-item ${item.level}">${escapeHtml(item.text)}</div>`).join("")}
+    </div>
+    <div class="table-wrap compact-wrap">
+      <table class="data-table">
+        <thead><tr><th>Time</th><th>Observed</th><th>Predicted</th><th>Error</th><th>Weighted residual</th></tr></thead>
+        <tbody>${residualRows}</tbody>
+      </table>
+    </div>
+  `;
+}
+
+function posteriorIntervalCoverage(fit) {
+  const intervals = fit.posterior?.predictionIntervals || [];
+  const observations = fit.data || [];
+  if (!intervals.length || !observations.length) return NaN;
+  let covered = 0;
+  observations.forEach((point, index) => {
+    const interval = intervals[index];
+    if (interval && point.concentration >= interval.lower && point.concentration <= interval.upper) covered += 1;
+  });
+  return (covered / observations.length) * 100;
+}
+
+function bayesianRiskItems(fit) {
+  const items = [];
+  const model = modelLibrary.find((item) => item.bayesTemplate === state.activePopulationTemplate?.id || item.id === state.activePopulationTemplate?.id);
+  const status = model?.validationStatus || fit.populationTemplate?.note || "Model validation status not linked to a governed card.";
+  items.push({ level: /validated/i.test(status) && !/not|pending|required|prototype|template/i.test(status) ? "ok" : "warn", text: `Model status: ${status}` });
+  if ((fit.data || []).length < 3) items.push({ level: "warn", text: "Sparse fit: fewer than three concentrations limits structural model discrimination and posterior precision." });
+  if (fit.fitQuality?.grade === "Poor") items.push({ level: "error", text: "Poor fit: do not use this model for dose advice until data and model assumptions are reviewed." });
+  if (fit.fitQuality?.outlierCount) items.push({ level: "warn", text: "One or more weighted residuals exceed 2; verify exact dose/sample times, units, and assay flags." });
+  if (!Number.isFinite(fit.posterior?.targetAttainmentProbability)) items.push({ level: "warn", text: "Target-attainment probability is unavailable for this model/target combination." });
+  return items;
 }
 
 function loadBeDemo() {
@@ -6243,13 +6551,13 @@ function retroPlotLayout(title, xTitle, yTitle, extra = {}) {
     paper_bgcolor: "#ffffff",
     plot_bgcolor: "#ffffff",
     font: { family: "Tahoma, Arial, sans-serif", size: 12, color: "#111111" },
-    margin: { l: 72, r: 28, t: 58, b: 84 },
+    margin: { l: 72, r: 28, t: 58, b: 116 },
     hovermode: "closest",
     dragmode: "pan",
     legend: {
       orientation: "h",
       yanchor: "top",
-      y: -0.2,
+      y: -0.3,
       xanchor: "center",
       x: 0.5,
       bgcolor: "rgba(255,255,255,0.86)",

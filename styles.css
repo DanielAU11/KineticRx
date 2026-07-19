@@ -104,6 +104,20 @@ textarea:focus-visible {
   animation: titleSweep 8s linear infinite;
 }
 
+.theme-switcher {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: #ffffff;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.theme-switcher select {
+  min-width: 108px;
+  height: 22px;
+}
+
 @keyframes titleSweep {
   0% { background-position: 0% 0; }
   100% { background-position: 200% 0; }
@@ -843,6 +857,68 @@ canvas {
   border-color: var(--dark) var(--light) var(--light) var(--dark);
 }
 
+.workflow-command-center {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(280px, 1fr));
+  gap: 10px;
+  margin: 10px 0;
+}
+
+.workflow-lane {
+  padding: 10px;
+  background: #ffffff;
+  border: 2px solid;
+  border-color: var(--light) var(--dark) var(--dark) var(--light);
+  box-shadow: inset -1px -1px 0 var(--mid), inset 1px 1px 0 #ffffff;
+}
+
+.workflow-lane.active {
+  outline: 3px solid var(--cyan);
+  outline-offset: -5px;
+}
+
+.workflow-lane-title {
+  margin: -10px -10px 8px;
+  padding: 6px 9px;
+  color: #ffffff;
+  background: #000080;
+  font-weight: 700;
+}
+
+.workflow-lane p {
+  min-height: 42px;
+  margin: 0 0 8px;
+  line-height: 1.35;
+}
+
+.workflow-step-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-bottom: 8px;
+}
+
+.workflow-badge {
+  padding: 3px 6px;
+  border: 1px solid #808080;
+  background: #ffffcc;
+  font-weight: 700;
+}
+
+.workflow-badge.ok {
+  background: #eaffea;
+  color: #006000;
+}
+
+.workflow-badge.warn {
+  background: #fff7d6;
+  color: #7a4a00;
+}
+
+.workflow-actions {
+  justify-content: flex-end;
+}
+
 .workflow-card:empty {
   display: none;
 }
@@ -979,6 +1055,63 @@ canvas {
   margin-top: 12px;
 }
 
+.clinical-workflow-panel {
+  margin-bottom: 10px;
+  background: #eef8fa;
+  border: 2px solid;
+  border-color: var(--dark) var(--light) var(--light) var(--dark);
+}
+
+.clinical-workflow-panel:empty,
+.bayes-diagnostics:empty {
+  display: none;
+}
+
+.clinical-checklist {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(145px, 1fr));
+  gap: 7px;
+  padding: 8px;
+}
+
+.clinical-check {
+  display: grid;
+  gap: 3px;
+  min-height: 68px;
+  padding: 7px;
+  background: #ffffff;
+  border: 1px solid #808080;
+}
+
+.clinical-check span {
+  width: max-content;
+  padding: 1px 5px;
+  color: #ffffff;
+  background: #8a5200;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.clinical-check.ok span {
+  background: #008000;
+}
+
+.clinical-check small {
+  color: #444444;
+  line-height: 1.25;
+}
+
+.bayes-diagnostic-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  gap: 7px;
+  margin: 8px 0;
+}
+
+.compact-diagnostics {
+  margin: 8px 0;
+}
+
 .population-template-strip {
   align-items: end;
   margin-top: 8px;
@@ -1027,6 +1160,8 @@ canvas {
   background: #ffffff;
   border: 2px solid;
   border-color: var(--dark) var(--light) var(--light) var(--dark);
+  position: relative;
+  overflow: hidden;
 }
 
 .plotly-panel.profile-plot {
@@ -1038,8 +1173,9 @@ canvas {
 }
 
 .nomogram-plot {
-  min-height: 300px;
+  min-height: 360px;
   margin-top: 8px;
+  margin-bottom: 12px;
 }
 
 #stats-histogram,
@@ -1075,6 +1211,22 @@ canvas {
   color: #ffffff;
   background: linear-gradient(90deg, #000080, #800080);
   font-weight: 700;
+}
+
+.model-card.model-validated .model-card-title {
+  background: linear-gradient(90deg, #006000, #008080);
+}
+
+.model-card.model-literature .model-card-title {
+  background: linear-gradient(90deg, #000080, #006060);
+}
+
+.model-card.model-prototype .model-card-title {
+  background: linear-gradient(90deg, #805000, #800080);
+}
+
+.model-card.model-framework .model-card-title {
+  background: linear-gradient(90deg, #404040, #000080);
 }
 
 .model-chip-row {
@@ -1134,6 +1286,71 @@ canvas {
 
 .statusbar span:last-child {
   max-width: 220px;
+}
+
+.theme-clinical {
+  --desktop: #eef3f7;
+  --face: #e6ebef;
+  --light: #ffffff;
+  --mid: #a9b4be;
+  --dark: #66727d;
+  --ink: #17212b;
+  --navy: #12385f;
+  --navy-2: #0b7f8c;
+  --alert: #fff6d8;
+  --cyan: #22c8c8;
+  --green: #1f8f5f;
+  --yellow: #f0b429;
+  --purple: #5b6ee1;
+  --red: #c64545;
+}
+
+.theme-clinical body,
+.theme-clinical {
+  font-family: Tahoma, Arial, sans-serif;
+}
+
+.theme-clinical .title-bar {
+  background: #0b3d4a;
+  animation: none;
+}
+
+.theme-clinical .menu-bar {
+  background: #d7dee5;
+}
+
+.theme-clinical .menu-group,
+.theme-clinical .win-panel,
+.theme-clinical .workflow-lane,
+.theme-clinical .model-card,
+.theme-clinical .result-card,
+.theme-clinical .clinical-check {
+  border-color: #dfe6ec #9aa7b3 #9aa7b3 #dfe6ec;
+  box-shadow: 0 1px 3px rgba(20, 35, 50, 0.12);
+}
+
+.theme-clinical .menu-group-title,
+.theme-clinical .panel-title,
+.theme-clinical .workflow-lane-title,
+.theme-clinical .workflow-subtitle {
+  background: #0b6470;
+}
+
+.theme-clinical .menu-item.active,
+.theme-clinical .workflow-card-title {
+  background: #12385f;
+}
+
+.theme-clinical button,
+.theme-clinical .file-button {
+  border-color: #ffffff #8c9aa6 #8c9aa6 #ffffff;
+  box-shadow: 0 1px 2px rgba(20, 35, 50, 0.16);
+}
+
+@media (max-width: 980px) {
+  .workflow-command-center {
+    grid-template-columns: 1fr;
+  }
 }
 
 @media (max-width: 840px) {

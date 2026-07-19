@@ -10,7 +10,7 @@
     <script src="node_modules/write-excel-file/bundle/write-excel-file.min.js" defer></script>
     <script src="app.js" defer></script>
   </head>
-  <body>
+  <body class="theme-classic">
     <div class="desktop">
       <header class="app-window main-window">
         <div class="title-bar">
@@ -18,6 +18,13 @@
             <span class="title-icon">Rx</span>
             <span>KineticRx - Pharmacokinetic Workbench</span>
           </div>
+          <label class="theme-switcher">
+            Mode
+            <select id="theme-mode" aria-label="Visual mode">
+              <option value="classic">Classic</option>
+              <option value="clinical">Clinical</option>
+            </select>
+          </label>
         </div>
         <nav class="menu-bar tabs" aria-label="Application sections" role="tablist">
           <div class="menu-group" role="presentation">
@@ -74,6 +81,7 @@
               <div class="helper-box">
                 Start here after importing or editing data. A good workflow is: confirm subjects and observation counts, review warnings, check dose rows, then move into NCA, Bayesian fitting, antimicrobial PK/PD, or PopPK/Stats depending on the study question.
               </div>
+              <div id="workflow-command-center" class="workflow-command-center"></div>
               <div id="dashboard-cards" class="results-grid"></div>
             </section>
             <section class="win-panel color-panel green">
@@ -926,7 +934,9 @@
 
               <section class="win-panel">
                 <div class="panel-title">Bayesian Output</div>
+                <div id="clinical-workflow-panel" class="clinical-workflow-panel"></div>
                 <div id="bayes-results" class="results-grid compact"></div>
+                <div id="bayes-diagnostics" class="bayes-diagnostics"></div>
                 <div id="bayes-chart" class="plotly-panel profile-plot compact-plot" aria-label="Bayesian fitted curve"></div>
               </section>
             </div>
