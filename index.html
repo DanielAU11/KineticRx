@@ -52,6 +52,12 @@
             </div>
           </div>
           <div class="menu-group" role="presentation">
+            <div class="menu-group-title">Learning</div>
+            <div class="menu-group-items">
+              <button class="menu-item" data-view="help-view" role="tab" aria-selected="false">Help Library</button>
+            </div>
+          </div>
+          <div class="menu-group" role="presentation">
             <div class="menu-group-title">Governance</div>
             <div class="menu-group-items">
               <button class="menu-item" data-view="validation-view" role="tab" aria-selected="false">Validation</button>
@@ -65,6 +71,9 @@
             <section class="win-panel color-panel blue">
               <div class="panel-title" id="dashboard-heading">Study Dashboard</div>
               <div class="help-text">Use the dashboard as a quick study-health check. It summarizes whether the dataset is ready for PK interpretation, but diagnostics should still be reviewed before making decisions.</div>
+              <div class="helper-box">
+                Start here after importing or editing data. A good workflow is: confirm subjects and observation counts, review warnings, check dose rows, then move into NCA, Bayesian fitting, antimicrobial PK/PD, or PopPK/Stats depending on the study question.
+              </div>
               <div id="dashboard-cards" class="results-grid"></div>
             </section>
             <section class="win-panel color-panel green">
@@ -78,6 +87,9 @@
               <section class="win-panel">
                 <div class="panel-title" id="data-heading">Concentration vs Time Data</div>
                 <div class="help-text">Enter one row per dose or sample. Use Add Dose for administration events and Add Level when a new measured concentration comes back. EVID = 1 means dose, EVID = 0 means observed level. Time fields accept elapsed hours or date/time values such as 2026-07-18T08:00. If Actual Time is hidden, Time is treated as the collection time; if Actual Time is shown and filled, it overrides Time. Edits refresh the graphs and an existing Bayesian fit automatically.</div>
+                <div class="helper-box">
+                  PK math depends on the sequence of actual events. Dose rows should include dose amount, route, infusion duration, and administration time. Level rows should include the measured concentration and collection time. Leave concentration blank for dose rows and dose blank or zero for observed levels.
+                </div>
                 <div class="toolbar">
                   <label class="file-button">
                     <input id="file-input" type="file" accept=".xlsx,.csv,.tsv">
@@ -96,6 +108,7 @@
                   <label class="inline-control">
                     Antimicrobial TDM case
                     <select id="anti-demo-select" aria-label="Antimicrobial TDM demo dataset">
+                      <option value="vancomycinPopulationStudy">Large vancomycin multipatient cohort</option>
                       <option value="vancomycinTdm">Vancomycin TDM teaching case</option>
                       <option value="gentamicinHartford">Gentamicin nomogram teaching case</option>
                       <option value="tobramycinExtended">Tobramycin extended-interval teaching case</option>
@@ -123,6 +136,9 @@
               <aside class="win-panel">
                 <div class="panel-title">Study Settings</div>
                 <div class="help-text">These settings control how PK parameters are calculated. When date/time values are entered, KineticRx converts them to elapsed hours from each subject's first timestamp for the math, while plots and tables can still show calendar time.</div>
+                <div class="helper-box">
+                  For NCA, the terminal phase should usually contain visually log-linear declining concentrations. If the terminal R2 is poor or AUC extrapolated is high, half-life, clearance, and volume can become misleading even when AUClast is acceptable.
+                </div>
                 <div class="form-grid">
                   <label>
                     Dose
@@ -204,6 +220,9 @@
               <section class="win-panel color-panel purple">
                 <div class="panel-title" id="models-heading">Validated Model Library</div>
                 <div class="help-text">Model cards describe the population, covariates, residual error, assay assumptions, and validation status. A card is not the same as a validated dosing model.</div>
+                <div class="helper-box">
+                  Use model cards to decide whether a model is scientifically plausible for the current subject or study. A defensible model should match the drug, route, assay matrix, sampling design, renal/hepatic function, age range, species, and clinical or preclinical population.
+                </div>
                 <div class="toolbar">
                   <label>
                     Therapeutic area
@@ -232,6 +251,9 @@
               <section class="win-panel color-panel cyan">
                 <div class="panel-title" id="profiles-heading">Subject Profiles</div>
                 <div class="help-text">Profiles live here. Create one by loading or entering data, clicking Create Subject Profile on the Data tab, then pressing Create / Save Profile. Each profile stores demographics, covariates, notes, and the matching subject rows in local desktop storage.</div>
+                <div class="helper-box">
+                  Profiles reduce repeated typing. When a subject has saved age, weight, height, or CrCl, KineticRx can reuse those covariates for PopPK/Stats and population-template Bayesian priors while preserving the subject-specific concentration and dose rows.
+                </div>
                 <div class="form-grid three-col">
                   <label>
                     Profile
@@ -305,6 +327,9 @@
             <section class="win-panel">
               <div class="panel-title" id="nca-heading">Noncompartmental PK Results</div>
               <div class="help-text">NCA estimates exposure directly from observed data. Cmax and Tmax come from the measured profile, AUC is total exposure, Ke is the terminal elimination slope, and half-life is ln(2)/Ke.</div>
+              <div class="helper-box">
+                Use NCA when the study has enough timed samples to characterize the observed profile without assuming a compartment model. Use Bayesian/model-based fitting when levels are sparse, when dose history matters, or when you need individualized predictions beyond observed sampling times.
+              </div>
               <div class="toolbar subject-toolbar">
                 <label>
                   Subject
@@ -344,6 +369,13 @@
                     <option value="log">Semi-log</option>
                   </select>
                 </label>
+                <label>
+                  Plot subjects
+                  <select id="plot-subject-mode">
+                    <option value="average">Average + whiskers</option>
+                    <option value="individual">Individual overlays</option>
+                  </select>
+                </label>
                 <button id="redraw-plot">Redraw Plot</button>
               </div>
               <div id="pk-chart" class="plotly-panel profile-plot" aria-label="Concentration time plot"></div>
@@ -380,6 +412,9 @@
               <section class="win-panel color-panel magenta">
                 <div class="panel-title" id="anti-heading">Antimicrobial PK/PD</div>
                 <div class="help-text">Antimicrobial PK/PD links exposure to microbial susceptibility. Vancomycin uses AUC/MIC, aminoglycosides usually emphasize Cmax/MIC, and beta-lactams usually emphasize free time above MIC.</div>
+                <div class="helper-box">
+                  Always verify the MIC source and protein-binding assumption. MIC from broth microdilution, Etest, local antibiogram assumptions, or surveillance breakpoints can change interpretation. For beta-lactams, free concentration is often the meaningful exposure; for aminoglycosides, peak exposure and trough safety both matter.
+                </div>
                 <div class="form-grid three-col">
                   <label>
                     Agent
@@ -483,13 +518,40 @@
                   <button id="run-anti">Evaluate Regimen</button>
                 </div>
                 <div class="note-box" id="anti-guidance">Vancomycin default: AUC/MIC 400-600 assuming MIC 1 mg/L for serious MRSA infections; evaluate early and validate clinically.</div>
+                <div class="workflow-card" id="anti-advice-card"></div>
+                <div class="workflow-subtitle">Reference Dose Strategies</div>
+                <div class="help-text">This table is a model-based what-if comparison. It keeps the selected interval and infusion length fixed, changes dose size, then simulates steady-state exposure using the current subject PK estimate. It is for screening practical regimens, not a validated order set.</div>
+                <div class="table-wrap compact-wrap">
+                  <table class="data-table">
+                    <thead>
+                      <tr>
+                        <th>Strategy</th>
+                        <th>Dose</th>
+                        <th>Interval</th>
+                        <th>Infusion</th>
+                        <th>AUC24</th>
+                        <th>Cmax/Cmin</th>
+                        <th>Target</th>
+                        <th>Trough</th>
+                      </tr>
+                    </thead>
+                    <tbody id="anti-reference-body"></tbody>
+                  </table>
+                </div>
               </section>
               <section class="win-panel color-panel green">
-                <div class="panel-title">Target Attainment</div>
+                <div class="panel-title">Parameters & Predictions</div>
                 <div class="help-text">Target attainment compares the simulated regimen to the selected PK/PD endpoint. It is a teaching and study-design aid unless the model and assumptions have been locally validated.</div>
                 <div id="anti-results" class="results-grid"></div>
+                <div id="anti-pk-summary" class="anti-pk-summary"></div>
                 <div id="anti-chart" class="plotly-panel profile-plot compact-plot" aria-label="Antimicrobial concentration time plot"></div>
                 <div class="note-box">Graph guide: blue is total drug concentration. Teal is estimated free, unbound concentration: the fraction available to leave plasma and interact with the microbial target. The green dashed line is the organism MIC. The red dotted line is the total concentration needed for free drug to exceed the MIC after protein binding is considered.</div>
+                <div class="workflow-subtitle">Patient Notes</div>
+                <div id="anti-note-list" class="workflow-note-list"></div>
+                <div class="workflow-note-entry">
+                  <textarea id="anti-note-input" placeholder="Document dose advice, data-quality issue, or follow-up plan"></textarea>
+                  <button id="anti-add-note">Add Note</button>
+                </div>
               </section>
             </div>
           </section>
@@ -499,6 +561,9 @@
               <section class="win-panel">
                 <div class="panel-title" id="dose-heading">Therapeutic Dose Recommendation</div>
                 <div class="help-text">Dose tools translate a target exposure into a simple regimen using estimated clearance. This is useful for learning Dose = Clearance x Target AUC, but drug-specific clinical rules still matter.</div>
+                <div class="helper-box">
+                  Treat these as calculation aids. Before applying any dose recommendation, check renal/hepatic function, maximum dose rules, loading-dose needs, toxicity exposure limits, sampling error, and whether clearance came from reliable NCA or a fit-quality-reviewed Bayesian model.
+                </div>
                 <div class="form-grid three-col">
                   <label>
                     Therapeutic min
@@ -580,6 +645,9 @@
               <section class="win-panel color-panel blue">
                 <div class="panel-title" id="stats-heading">Population PK & Statistics</div>
                 <div class="help-text">Use these tools to explore variability across subjects. Population PK asks why parameters differ between subjects, often using covariates such as weight, age, renal function, species, or disease state.</div>
+                <div class="helper-box">
+                  Use the plots to generate hypotheses, not proof. A strong covariate signal should be checked against biology, study design, missingness, confounding, and outliers before it becomes a model covariate.
+                </div>
                 <div class="form-grid three-col">
                   <label>
                     Summary parameter
@@ -616,11 +684,32 @@
                 <div id="stats-summary" class="results-grid compact"></div>
                 <div id="stats-test" class="note-box"></div>
                 <div id="stats-histogram" class="plotly-panel compact-plot" aria-label="Population PK histogram"></div>
+                <div id="stats-waterfall" class="plotly-panel compact-plot" aria-label="Subject variability waterfall plot"></div>
+                <div class="workflow-subtitle">Outlier & Data Quality Review</div>
+                <div id="stats-outliers" class="diagnostics-list"></div>
               </section>
               <section class="win-panel color-panel purple">
                 <div class="panel-title">Correlation & Covariate Plots</div>
                 <div class="help-text">The 2D plot shows the selected X/Y relationship with a regression line when enough subjects are available. The 3D viewer is exploratory and will auto-pick usable numeric fields if the selected covariates are missing.</div>
                 <div id="stats-scatter" class="plotly-panel compact-plot" aria-label="Correlation scatter plot"></div>
+                <div id="stats-heatmap" class="plotly-panel compact-plot" aria-label="Covariate correlation heatmap"></div>
+                <div class="workflow-subtitle">Covariate Screening Signals</div>
+                <div class="table-wrap compact-wrap">
+                  <table class="data-table">
+                    <thead>
+                      <tr>
+                        <th>Covariate</th>
+                        <th>PK parameter</th>
+                        <th>N</th>
+                        <th>Pearson r</th>
+                        <th>p</th>
+                        <th>Impact over IQR</th>
+                        <th>Signal</th>
+                      </tr>
+                    </thead>
+                    <tbody id="stats-covariate-body"></tbody>
+                  </table>
+                </div>
                 <div id="covariate-3d" class="plotly-panel"></div>
               </section>
             </div>
@@ -631,6 +720,9 @@
               <section class="win-panel">
                 <div class="panel-title" id="bayes-heading">Bayesian PK Model</div>
                 <div class="help-text">Bayesian PK combines observed concentrations with prior population assumptions. The MAP estimate is the parameter set that best balances the patient data and the prior model.</div>
+                <div class="helper-box">
+                  Choose a structural model first, then decide whether a population template is appropriate. A good Bayesian fit should explain observed concentrations without requiring impossible parameters. Poor fit usually means timing, dose history, units, assay, population mismatch, or model structure needs review.
+                </div>
                 <div class="model-strip">
                   <label>
                     Model
@@ -638,9 +730,59 @@
                       <option value="iv">One-compartment IV bolus</option>
                       <option value="oral">One-compartment oral, first-order absorption</option>
                       <option value="vancomycin-infusion">Vancomycin IV infusion TDM</option>
+                      <option value="custom-iv-infusion">Custom one-compartment IV infusion</option>
+                      <option value="custom-2comp-infusion">Custom two-compartment IV infusion</option>
                     </select>
                   </label>
-                  <button id="fit-bayes" class="primary-action">Fit MAP Estimate</button>
+                  <label>
+                    Fit subject
+                    <select id="bayes-subject">
+                      <option value="all">All analyzed subjects</option>
+                    </select>
+                  </label>
+                </div>
+                <div class="model-strip population-template-strip">
+                  <label>
+                    Literature / special population template
+                    <select id="bayes-pop-template">
+                      <option value="">No population template</option>
+                    </select>
+                  </label>
+                  <button id="apply-pop-template" type="button">Apply Template</button>
+                </div>
+                <div class="form-grid four-col population-covariates">
+                  <label>
+                    SCr mg/dL
+                    <input id="pop-scr" type="number" min="0.01" step="any" value="1">
+                  </label>
+                  <label>
+                    PMA weeks
+                    <input id="pop-pma" type="number" min="20" step="any" value="40">
+                  </label>
+                  <label>
+                    PNA days
+                    <input id="pop-pna" type="number" min="0" step="any" value="7">
+                  </label>
+                  <label>
+                    Hematocrit %
+                    <input id="pop-hct" type="number" min="5" max="70" step="any" value="40">
+                  </label>
+                  <label>
+                    Albumin g/dL
+                    <input id="pop-albumin" type="number" min="0.5" step="any" value="3.5">
+                  </label>
+                  <label>
+                    BSA m^2
+                    <input id="pop-bsa" type="number" min="0.05" step="any" value="">
+                  </label>
+                  <label>
+                    CYP3A5
+                    <select id="pop-cyp3a5">
+                      <option value="poor">Poor metabolizer / non-expresser</option>
+                      <option value="intermediate">Intermediate metabolizer</option>
+                      <option value="extensive">Extensive metabolizer / expresser</option>
+                    </select>
+                  </label>
                 </div>
                 <div class="form-grid three-col">
                   <label>
@@ -679,9 +821,88 @@
                     Residual CV %
                     <input id="residual-cv" type="number" min="1" step="any" value="20">
                   </label>
+                  <label>
+                    Prior Q
+                    <input id="prior-q" type="number" min="0.001" step="any" value="3">
+                  </label>
+                  <label>
+                    Q CV %
+                    <input id="prior-q-cv" type="number" min="1" step="any" value="45">
+                  </label>
+                  <label>
+                    Q range %
+                    <input id="range-q" type="number" min="5" max="300" step="5" value="90">
+                  </label>
+                  <label>
+                    Prior Vp
+                    <input id="prior-vp" type="number" min="0.001" step="any" value="35">
+                  </label>
+                  <label>
+                    Vp CV %
+                    <input id="prior-vp-cv" type="number" min="1" step="any" value="45">
+                  </label>
+                  <label>
+                    Vp range %
+                    <input id="range-vp" type="number" min="5" max="300" step="5" value="100">
+                  </label>
                 </div>
+                <details class="custom-model-builder">
+                  <summary>Create Custom Compartment Model</summary>
+                  <div class="help-text">Use this for study-specific exploratory fitting. Current custom models support linear one-compartment IV infusion, two-compartment IV infusion, and oral first-order absorption. Save the definition, load it, then fit the selected subject or all subjects above.</div>
+                  <div class="model-strip">
+                    <label>
+                      Saved custom model
+                      <select id="custom-model-select">
+                        <option value="">No custom models saved</option>
+                      </select>
+                    </label>
+                    <button id="load-custom-model" type="button">Load</button>
+                    <button id="delete-custom-model" type="button">Delete</button>
+                  </div>
+                  <div class="form-grid three-col">
+                    <label>
+                      Model name
+                      <input id="custom-model-name" type="text" value="My two-compartment infusion model">
+                    </label>
+                    <label>
+                      Structure
+                      <select id="custom-model-structure">
+                        <option value="custom-iv-infusion">1 compartment IV infusion</option>
+                        <option value="custom-2comp-infusion">2 compartment IV infusion</option>
+                        <option value="oral">1 compartment oral absorption</option>
+                      </select>
+                    </label>
+                    <label>
+                      Assay / matrix note
+                      <input id="custom-model-assay" type="text" value="Document assay, matrix, BLQ handling">
+                    </label>
+                    <label>
+                      Typical Q
+                      <input id="custom-model-q" type="number" min="0.001" step="any" value="3">
+                    </label>
+                    <label>
+                      Typical Vp
+                      <input id="custom-model-vp" type="number" min="0.001" step="any" value="35">
+                    </label>
+                    <label>
+                      Validation status
+                      <input id="custom-model-status" type="text" value="User-defined exploratory model">
+                    </label>
+                  </div>
+                  <label class="full-width-label">
+                    Notes, assumptions, citations
+                    <textarea id="custom-model-notes" rows="3">Linear model, proportional residual error, user-specified priors. Validate against reference software before regulated use.</textarea>
+                  </label>
+                  <div class="toolbar footer-toolbar">
+                    <button id="save-custom-model" type="button">Save Custom Model</button>
+                    <button id="apply-custom-model" type="button">Apply To Bayesian Priors</button>
+                  </div>
+                </details>
                 <div class="note-box">
-                  This is a transparent starter MAP fitter using log-normal priors and proportional error. Vancomycin IV infusion uses dose events and sparse TDM levels. Fit quality is graded from residual error, bias, and R2; population model selection, covariates, assay handling, and validation still need domain review.
+                  Bayesian fitting runs for the selected Bayesian fit subject above. All analyzed subjects fits each eligible subject individually, then summarizes the cohort MAP estimates. Population templates preload literature-informed priors and structural assumptions; they are not locked clinical dosing engines until validated locally. Two-compartment custom models fit CL, V, Q, and Vp from dose events and observed concentrations.
+                </div>
+                <div class="toolbar footer-toolbar bayes-action-row">
+                  <button id="fit-bayes" class="primary-action">Fit MAP Estimate</button>
                 </div>
               </section>
 
@@ -698,6 +919,9 @@
               <section class="win-panel">
                 <div class="panel-title" id="be-heading">Bioequivalence Analysis</div>
                 <div class="help-text">Bioequivalence compares log-transformed exposure metrics between test and reference products. The usual acceptance range is 80-125% for AUC and Cmax unless protocol-specific rules differ.</div>
+                <div class="helper-box">
+                  Bioequivalence conclusions depend on the study design, analyte, transformation, confidence interval, and protocol-defined acceptance limits. Check whether the design is crossover or parallel before interpreting the geometric mean ratio.
+                </div>
                 <div class="toolbar">
                   <button id="load-be-demo">Load BE Demo</button>
                   <button id="run-be">Run BE Analysis</button>
@@ -751,6 +975,9 @@
               <section class="win-panel color-panel green">
                 <div class="panel-title" id="validation-heading">Validation Appendix</div>
                 <div class="help-text">Validation checks are internal arithmetic smoke tests. A production validation package would lock reference datasets, expected outputs, software versions, analyst review, and change control.</div>
+                <div class="helper-box">
+                  Passing internal checks means the current calculations are mechanically consistent. It does not prove equivalence to Phoenix WinNonlin, NONMEM, Pumas, mrgsolve, or a sponsor-approved analysis plan.
+                </div>
                 <div class="toolbar">
                   <button id="run-validation">Run Internal Checks</button>
                   <button id="download-templates">Download EHR/LIMS Templates</button>
@@ -787,6 +1014,9 @@
               <section class="win-panel color-panel cyan">
                 <div class="panel-title" id="admin-heading">Admin Settings</div>
                 <div class="help-text">Admin settings control report labeling and readiness warnings. They do not create regulated audit trails or electronic-signature compliance by themselves.</div>
+                <div class="helper-box">
+                  Use these fields to make prototype reports easier to review. Regulated deployment would still need authentication, audit trails, role permissions, electronic signatures, backup policy, validation records, and controlled model versioning.
+                </div>
                 <div class="form-grid three-col">
                   <label>
                     Institution
@@ -827,6 +1057,245 @@
                 <div id="admin-readiness" class="diagnostics-list"></div>
               </section>
             </div>
+          </section>
+
+          <section id="help-view" class="view" aria-labelledby="help-heading">
+            <section class="win-panel color-panel yellow">
+              <div class="panel-title" id="help-heading">KineticRx Help Library</div>
+              <div class="help-text">Use this library as a teaching companion. It explains what the app calculates, how to interpret common outputs, and where extra clinical validation is required.</div>
+              <div class="help-tree">
+                <details class="help-branch" open>
+                  <summary>1. Workflow Map</summary>
+                  <div class="branch-content">
+                    <details class="help-leaf" open>
+                      <summary>From raw data to interpretation</summary>
+                      <ol class="help-steps">
+                        <li>Enter or import dose and concentration rows. Confirm that each subject ID is consistent across rows.</li>
+                        <li>Use date/time fields when real administration and collection times are known. The app converts them to elapsed time for calculations.</li>
+                        <li>Run NCA to understand observed exposure and data quality before relying on model-based predictions.</li>
+                        <li>Use Bayesian PK when levels are sparse, when dose history matters, or when you need future predictions.</li>
+                        <li>Use antimicrobial target attainment only for antimicrobial questions; general PK studies may not need it.</li>
+                        <li>Use PopPK/Stats after at least several subjects have usable PK parameters and covariates.</li>
+                        <li>Generate reports only after reviewing diagnostics, units, assumptions, and validation status.</li>
+                      </ol>
+                    </details>
+                    <details class="help-leaf">
+                      <summary>Which module should I use?</summary>
+                      <dl>
+                        <dt>Data</dt><dd>Build the event history: dose events, sample times, concentrations, covariates, assay, matrix, and MIC source.</dd>
+                        <dt>NCA</dt><dd>Describe observed exposure without choosing a compartment model.</dd>
+                        <dt>Bayesian PK</dt><dd>Estimate individual parameters by combining patient levels with a prior model.</dd>
+                        <dt>Antimicrobial PK/PD</dt><dd>Translate exposure into AUC/MIC, Cmax/MIC, or free time above MIC.</dd>
+                        <dt>PopPK/Stats</dt><dd>Explore between-subject variability, covariate signals, outliers, and visual model-building clues.</dd>
+                        <dt>Validation/Admin/Report</dt><dd>Document readiness, assumptions, limitations, and selected analysis outputs.</dd>
+                      </dl>
+                    </details>
+                  </div>
+                </details>
+
+                <details class="help-branch">
+                  <summary>2. Data, Timing, Units, and Events</summary>
+                  <div class="branch-content">
+                    <details class="help-leaf" open>
+                      <summary>Rows and event types</summary>
+                      <dl>
+                        <dt>EVID = 1</dt><dd>Dose or administration event. Include dose amount, route, infusion duration, and the administration time.</dd>
+                        <dt>EVID = 0</dt><dd>Observed concentration. Include the measured concentration and the actual collection time.</dd>
+                        <dt>Dose rows</dt><dd>Concentration should usually be blank. These rows tell the model when drug entered the body.</dd>
+                        <dt>Level rows</dt><dd>Dose should usually be blank or zero. These rows tell the model what was measured.</dd>
+                      </dl>
+                    </details>
+                    <details class="help-leaf">
+                      <summary>Clock time versus elapsed time</summary>
+                      <dl>
+                        <dt>Time</dt><dd>Can be elapsed time or a date/time stamp. Use elapsed hours for tightly controlled experiments and date/time for clinical TDM.</dd>
+                        <dt>Actual Time</dt><dd>Overrides Time when filled. This is useful when scheduled collection and real collection differ.</dd>
+                        <dt>Plots</dt><dd>Calendar plots can display real-world dates while calculations use elapsed time from each subject's first timestamp.</dd>
+                        <dt>Common problem</dt><dd>If a point appears shifted, check whether Time and Actual Time both have values and whether one is hidden.</dd>
+                      </dl>
+                    </details>
+                    <details class="help-leaf">
+                      <summary>Units and assay context</summary>
+                      <dl>
+                        <dt>Dose units</dt><dd>Set dose units before interpreting CL or recommended doses. Mixed mg and mcg rows will distort results.</dd>
+                        <dt>Concentration units</dt><dd>AUC units follow concentration x time. AUC/MIC only makes sense when concentration and MIC units are compatible.</dd>
+                        <dt>Assay</dt><dd>Record immunoassay, LC-MS/MS, HPLC, or study assay. Bias can differ by method.</dd>
+                        <dt>Matrix</dt><dd>Serum, plasma, whole blood, tissue, and dialysate are not interchangeable.</dd>
+                        <dt>BLQ</dt><dd>Below-quantification values can affect terminal slope and AUC. Document whether they are dropped, set to zero, LLOQ/2, or modeled.</dd>
+                      </dl>
+                    </details>
+                  </div>
+                </details>
+
+                <details class="help-branch">
+                  <summary>3. NCA Interpretation</summary>
+                  <div class="branch-content">
+                    <details class="help-leaf" open>
+                      <summary>Core parameters</summary>
+                      <dl>
+                        <dt>AUClast</dt><dd>Observed exposure from first to last measurable concentration using the selected trapezoidal rule.</dd>
+                        <dt>AUCinf</dt><dd>AUClast plus extrapolated exposure after the last sample. Interpret cautiously when extrapolation is high.</dd>
+                        <dt>Cmax / Tmax</dt><dd>Observed maximum concentration and its time. These are not smoothed model estimates.</dd>
+                        <dt>Ke</dt><dd>Terminal elimination rate constant from the log-linear terminal slope.</dd>
+                        <dt>Half-life</dt><dd>ln(2)/Ke. It is meaningful only if the terminal phase is actually terminal and log-linear.</dd>
+                        <dt>CL/F</dt><dd>Apparent clearance. For IV dosing F is usually 1; for oral or extravascular dosing F may be unknown.</dd>
+                        <dt>Vd/F</dt><dd>Apparent volume of distribution. It is sensitive to dose, bioavailability, and terminal slope quality.</dd>
+                      </dl>
+                    </details>
+                    <details class="help-leaf">
+                      <summary>Quality flags</summary>
+                      <dl>
+                        <dt>High % extrapolated</dt><dd>Often means the profile did not sample late enough. AUClast may still be useful, but AUCinf and half-life need review.</dd>
+                        <dt>Poor terminal R2</dt><dd>May indicate absorption/distribution phase points were included, too few late points exist, or the drug is not behaving monoexponentially.</dd>
+                        <dt>Missing dose</dt><dd>Clearance and volume cannot be interpreted without a reliable dose and route.</dd>
+                        <dt>All-subject plot</dt><dd>Average plus whiskers is useful for cohort shape. Individual overlay is better for finding unusual profiles.</dd>
+                      </dl>
+                    </details>
+                  </div>
+                </details>
+
+                <details class="help-branch">
+                  <summary>4. Bayesian PK and Custom Models</summary>
+                  <div class="branch-content">
+                    <details class="help-leaf" open>
+                      <summary>What Bayesian fitting does</summary>
+                      <dl>
+                        <dt>Prior</dt><dd>The population expectation for parameters such as CL, V, Ka, Q, and Vp before patient levels are considered.</dd>
+                        <dt>MAP estimate</dt><dd>The parameter set that best balances observed concentrations with the prior and residual error model.</dd>
+                        <dt>Fit quality</dt><dd>Good, intermediate, or poor is based on residual error, bias, and R2. Poor fit should trigger data and model review.</dd>
+                        <dt>Prediction interval</dt><dd>An approximate uncertainty band from plausible posterior candidates. Wider intervals mean less certainty.</dd>
+                        <dt>All subjects</dt><dd>Runs individual fits for each eligible subject, then summarizes the cohort. It is not one pooled patient.</dd>
+                      </dl>
+                    </details>
+                    <details class="help-leaf">
+                      <summary>Choosing a structural model</summary>
+                      <dl>
+                        <dt>One-compartment IV bolus</dt><dd>Simple instantaneous input. Useful for teaching and some IV bolus datasets, but not infusion TDM.</dd>
+                        <dt>One-compartment IV infusion</dt><dd>Uses dose events and infusion duration. Suitable for many sparse clinical TDM scenarios when distribution is not clearly multiphasic.</dd>
+                        <dt>Two-compartment IV infusion</dt><dd>Fits CL, V, Q, and Vp. More realistic for distribution-phase data, aminoglycosides, many oncology agents, and some rich sampling studies.</dd>
+                        <dt>Oral absorption</dt><dd>Includes Ka. Use when absorption timing matters and dose is extravascular.</dd>
+                      </dl>
+                    </details>
+                    <details class="help-leaf">
+                      <summary>Population templates</summary>
+                      <dl>
+                        <dt>Purpose</dt><dd>Templates preload literature-informed priors and structural assumptions for a defined population.</dd>
+                        <dt>Use only when</dt><dd>The subject matches the population and required covariates are available: weight, age, CrCl/SCr, PMA/PNA, BSA, hematocrit, albumin, genotype, or species as needed.</dd>
+                        <dt>Not validated by default</dt><dd>A template is not a locked clinical engine. Local validation, assay review, and model governance are required before clinical or regulated use.</dd>
+                        <dt>Custom models</dt><dd>User-defined models are saved locally and are exploratory. Validate against NONMEM, Pumas, mrgsolve, Phoenix, or protocol reference outputs before using them as study standards.</dd>
+                      </dl>
+                    </details>
+                  </div>
+                </details>
+
+                <details class="help-branch">
+                  <summary>5. Antimicrobial PK/PD</summary>
+                  <div class="branch-content">
+                    <details class="help-leaf" open>
+                      <summary>Target metrics</summary>
+                      <dl>
+                        <dt>AUC24/MIC</dt><dd>Twenty-four hour exposure divided by MIC. Vancomycin commonly targets 400-600 for serious MRSA when MIC is assumed 1 mg/L.</dd>
+                        <dt>Cmax/MIC</dt><dd>Peak-to-MIC ratio. Aminoglycosides often target high peaks relative to MIC for concentration-dependent killing.</dd>
+                        <dt>Free %T&gt;MIC</dt><dd>Percent of the dosing interval when unbound drug is above MIC. This is central for many beta-lactams.</dd>
+                        <dt>Time to target</dt><dd>Earliest simulated future time when the selected regimen first meets the target rule.</dd>
+                      </dl>
+                    </details>
+                    <details class="help-leaf">
+                      <summary>Graph lines and free concentration</summary>
+                      <dl>
+                        <dt>Total concentration</dt><dd>Measured or simulated total drug in the selected matrix.</dd>
+                        <dt>Free concentration</dt><dd>Estimated unbound concentration after protein binding. Free drug is generally the pharmacologically active fraction.</dd>
+                        <dt>Green MIC line</dt><dd>The organism susceptibility threshold entered by the user.</dd>
+                        <dt>Red adjusted line</dt><dd>The total concentration needed for free drug to exceed MIC after protein binding is considered.</dd>
+                        <dt>Green status</dt><dd>Target attained under selected assumptions.</dd>
+                        <dt>Red status</dt><dd>Target not attained; review dose, interval, MIC, binding, PK estimate, and toxicity constraints.</dd>
+                      </dl>
+                    </details>
+                    <details class="help-leaf">
+                      <summary>Aminoglycosides and nomograms</summary>
+                      <dl>
+                        <dt>Gentamicin / tobramycin</dt><dd>Extended-interval nomogram logic can be useful for eligible adults receiving approximately 7 mg/kg.</dd>
+                        <dt>Amikacin</dt><dd>Uses a separate higher-dose nomogram concept. Do not interpret amikacin levels with gentamicin/tobramycin lines.</dd>
+                        <dt>Random level</dt><dd>Usually interpreted only when drawn in the correct post-dose time window and after confirming infusion start time.</dd>
+                        <dt>Safety</dt><dd>Trough accumulation and renal function trends matter even when Cmax/MIC looks strong.</dd>
+                      </dl>
+                    </details>
+                  </div>
+                </details>
+
+                <details class="help-branch">
+                  <summary>6. Dose Tools and Reference Strategies</summary>
+                  <div class="branch-content">
+                    <details class="help-leaf" open>
+                      <summary>Dose recommendation logic</summary>
+                      <dl>
+                        <dt>Average Css</dt><dd>Uses clearance and interval to estimate the dose needed for a target average concentration.</dd>
+                        <dt>AUC over tau</dt><dd>Uses dose divided by clearance to approximate exposure over the dosing interval.</dd>
+                        <dt>Loading dose</dt><dd>Not automatically solved here. Loading dose depends more on V and desired early concentration than on clearance.</dd>
+                        <dt>Clinical guardrails</dt><dd>Maximum dose, infusion rate, toxicity thresholds, organ function, indication, and local policy still apply.</dd>
+                      </dl>
+                    </details>
+                    <details class="help-leaf">
+                      <summary>Reference dose strategies table</summary>
+                      <dl>
+                        <dt>Purpose</dt><dd>A quick what-if comparison of practical dose changes around the current regimen.</dd>
+                        <dt>Method</dt><dd>The interval and infusion length are held constant, dose size changes, and steady-state exposure is simulated from the current PK estimate.</dd>
+                        <dt>Correctness</dt><dd>Mathematically consistent with the current simulation and PK estimate, but not a validated institutional order set.</dd>
+                        <dt>Best use</dt><dd>Screen candidate regimens, then review model fit, data timing, toxicity risk, assay assumptions, and patient-specific factors.</dd>
+                      </dl>
+                    </details>
+                  </div>
+                </details>
+
+                <details class="help-branch">
+                  <summary>7. PopPK, Statistics, and Covariates</summary>
+                  <div class="branch-content">
+                    <details class="help-leaf" open>
+                      <summary>Exploratory statistics</summary>
+                      <dl>
+                        <dt>Histogram</dt><dd>Shows the distribution of a selected PK parameter across subjects.</dd>
+                        <dt>Waterfall</dt><dd>Ranks subjects by deviation from the cohort center to reveal high and low parameter values.</dd>
+                        <dt>Correlation plot</dt><dd>Shows association between a covariate and PK parameter with a regression line when enough subjects exist.</dd>
+                        <dt>Heatmap</dt><dd>Summarizes pairwise Pearson correlations across available covariates and PK parameters.</dd>
+                        <dt>3D viewer</dt><dd>Explores relationships among three numeric variables; useful for visual covariate pattern recognition.</dd>
+                      </dl>
+                    </details>
+                    <details class="help-leaf">
+                      <summary>Interpreting covariate signals</summary>
+                      <dl>
+                        <dt>Correlation is not causation</dt><dd>A strong relationship may reflect biology, confounding, dose design, assay timing, or one influential outlier.</dd>
+                        <dt>Impact over IQR</dt><dd>Shows the expected parameter change across the middle 50% of a covariate's range.</dd>
+                        <dt>BMI / BSA</dt><dd>Derived from weight and height when available. They can be useful but may also duplicate body-size information.</dd>
+                        <dt>Outliers</dt><dd>May be real biology or data error. Inspect dose history, concentration timing, units, and covariates before excluding anything.</dd>
+                      </dl>
+                    </details>
+                  </div>
+                </details>
+
+                <details class="help-branch">
+                  <summary>8. Reports, Validation, and Governance</summary>
+                  <div class="branch-content">
+                    <details class="help-leaf" open>
+                      <summary>Report interpretation</summary>
+                      <dl>
+                        <dt>Report options</dt><dd>Choose only sections relevant to the audience. A teaching handout may be brief; a study packet should include diagnostics and validation status.</dd>
+                        <dt>Graph capture</dt><dd>PDF graphs reflect the current Plotly view. Redraw or adjust the view before generating the report.</dd>
+                        <dt>Validation appendix</dt><dd>Documents internal checks and limitations. It should be retained for institutional review packets.</dd>
+                      </dl>
+                    </details>
+                    <details class="help-leaf">
+                      <summary>Readiness for clinical or regulated use</summary>
+                      <dl>
+                        <dt>Required validation</dt><dd>Reference datasets, locked expected outputs, software version control, independent review, change control, and acceptance criteria.</dd>
+                        <dt>Model governance</dt><dd>Each model needs a version, population definition, covariate rules, residual error model, citations, validation status, and retirement/change policy.</dd>
+                        <dt>Data governance</dt><dd>Clinical deployment needs authentication, audit trails, EHR/LIMS import controls, electronic signatures when applicable, backups, and role permissions.</dd>
+                        <dt>Human review</dt><dd>PK software supports decisions; it does not replace clinical judgment, protocol review, or pharmacometric validation.</dd>
+                      </dl>
+                    </details>
+                  </div>
+                </details>
+              </div>
+            </section>
           </section>
 
           <section id="report-view" class="view" aria-labelledby="report-heading">

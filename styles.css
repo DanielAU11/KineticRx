@@ -137,6 +137,20 @@ textarea:focus-visible {
   flex-wrap: wrap;
 }
 
+.plot-toolbar {
+  margin-bottom: 8px;
+  padding: 7px;
+  background: #d8d8d8;
+  border: 2px solid;
+  border-color: var(--light) var(--dark) var(--dark) var(--light);
+}
+
+.plot-toolbar label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
 .inline-control {
   display: inline-flex;
   align-items: center;
@@ -435,19 +449,18 @@ textarea:focus-visible {
   grid-template-columns: repeat(3, minmax(120px, 1fr));
 }
 
+.form-grid.four-col {
+  grid-template-columns: repeat(4, minmax(110px, 1fr));
+}
+
 .subject-toolbar {
   margin-bottom: 10px;
 }
 
-.subject-toolbar label,
-.plot-toolbar label {
+.subject-toolbar label {
   display: flex;
   align-items: center;
   gap: 8px;
-}
-
-.plot-toolbar {
-  margin-bottom: 8px;
 }
 
 label {
@@ -488,6 +501,134 @@ textarea {
   background: #e8f7ff;
   border: 1px solid var(--mid);
   box-shadow: inset 1px 1px 0 #ffffff;
+}
+
+.helper-box {
+  margin: 0 0 10px;
+  padding: 8px 10px;
+  line-height: 1.4;
+  background: #ffffff;
+  border: 2px solid;
+  border-color: var(--light) var(--dark) var(--dark) var(--light);
+  box-shadow: inset 1px 1px 0 #ffffff;
+}
+
+.helper-box::before {
+  content: "Guide";
+  display: inline-block;
+  margin-right: 8px;
+  padding: 1px 5px;
+  color: #ffffff;
+  background: #008080;
+  border: 1px solid #000000;
+  font-weight: 700;
+}
+
+.help-library {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+  gap: 10px;
+}
+
+.help-tree {
+  display: grid;
+  gap: 8px;
+}
+
+.help-branch {
+  background: #f8f8f8;
+  border: 2px solid;
+  border-color: var(--light) var(--dark) var(--dark) var(--light);
+  box-shadow: inset -1px -1px 0 var(--mid), inset 1px 1px 0 #ffffff;
+}
+
+.help-branch > summary {
+  cursor: pointer;
+  padding: 8px 10px;
+  color: #ffffff;
+  background: linear-gradient(90deg, #000080, #008080);
+  font-weight: 700;
+}
+
+.branch-content {
+  display: grid;
+  gap: 8px;
+  padding: 9px;
+  background: #c0c0c0;
+}
+
+.help-leaf {
+  background: #ffffff;
+  border: 1px solid #808080;
+  box-shadow: inset 1px 1px 0 #ffffff;
+}
+
+.help-leaf > summary {
+  cursor: pointer;
+  padding: 7px 9px;
+  color: #000080;
+  background: #ffffcc;
+  border-bottom: 1px solid #808080;
+  font-weight: 700;
+}
+
+.help-leaf dl {
+  display: grid;
+  grid-template-columns: minmax(140px, 0.32fr) 1fr;
+  gap: 8px 12px;
+  margin: 0;
+  padding: 10px;
+  line-height: 1.4;
+}
+
+.help-leaf dt {
+  font-weight: 700;
+  color: #000080;
+}
+
+.help-leaf dd {
+  margin: 0;
+}
+
+.help-steps {
+  margin: 0;
+  padding: 10px 12px 10px 32px;
+  line-height: 1.45;
+}
+
+.help-steps li {
+  margin-bottom: 6px;
+}
+
+.help-topic {
+  background: #ffffff;
+  border: 2px solid;
+  border-color: var(--light) var(--dark) var(--dark) var(--light);
+}
+
+.help-topic summary {
+  cursor: pointer;
+  padding: 7px 9px;
+  color: #ffffff;
+  background: #000080;
+  font-weight: 700;
+}
+
+.help-topic dl {
+  display: grid;
+  grid-template-columns: 118px 1fr;
+  gap: 7px 10px;
+  margin: 0;
+  padding: 10px;
+  line-height: 1.35;
+}
+
+.help-topic dt {
+  font-weight: 700;
+}
+
+.help-topic dd {
+  margin: 0;
 }
 
 .conditional-panel {
@@ -692,7 +833,193 @@ canvas {
 
 .anti-layout,
 .stats-layout {
-  grid-template-columns: minmax(420px, 0.9fr) minmax(420px, 1.1fr);
+  grid-template-columns: minmax(520px, 0.92fr) minmax(520px, 1.08fr);
+}
+
+.workflow-card {
+  margin-top: 12px;
+  background: #eef8fa;
+  border: 2px solid;
+  border-color: var(--dark) var(--light) var(--light) var(--dark);
+}
+
+.workflow-card:empty {
+  display: none;
+}
+
+.workflow-card-title {
+  padding: 7px 10px;
+  color: #ffffff;
+  background: #000080;
+  font-weight: 700;
+}
+
+.workflow-card-title.ok {
+  background: #008000;
+}
+
+.workflow-card-title.error {
+  background: #c00000;
+}
+
+.workflow-subtitle {
+  margin-top: 12px;
+  padding: 5px 8px;
+  color: #ffffff;
+  background: #006060;
+  border: 1px solid #004040;
+  font-weight: 700;
+}
+
+.workflow-definition-list {
+  display: grid;
+  grid-template-columns: 132px 1fr;
+  gap: 6px 10px;
+  margin: 0;
+  padding: 10px;
+}
+
+.workflow-definition-list dt {
+  font-weight: 700;
+}
+
+.workflow-definition-list dd {
+  margin: 0;
+}
+
+.workflow-definition-list .ok {
+  color: #006000;
+  font-weight: 700;
+}
+
+.workflow-definition-list .warn {
+  color: #8a5200;
+  font-weight: 700;
+}
+
+.workflow-definition-list .error {
+  color: #b00000;
+  font-weight: 700;
+}
+
+.compact-definition-list {
+  grid-template-columns: 100px 1fr;
+  background: #ffffff;
+  border: 2px solid;
+  border-color: var(--dark) var(--light) var(--light) var(--dark);
+}
+
+.anti-param-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(120px, 1fr));
+  gap: 7px;
+  margin: 8px 0;
+}
+
+.anti-param-grid .result-card {
+  min-height: 58px;
+}
+
+.strategy-ok td {
+  background: #efffef;
+}
+
+.strategy-error td {
+  background: #fff0f0;
+}
+
+.strategy-warn td {
+  background: #fff9e6;
+}
+
+.workflow-note-list {
+  display: grid;
+  gap: 7px;
+  margin-top: 8px;
+}
+
+.workflow-note {
+  padding: 8px;
+  background: #ffffff;
+  border: 2px solid;
+  border-color: var(--light) var(--dark) var(--dark) var(--light);
+}
+
+.workflow-note span {
+  float: right;
+  color: #555555;
+  font-size: 11px;
+}
+
+.workflow-note p {
+  clear: both;
+  margin: 6px 0 0;
+  line-height: 1.35;
+}
+
+.workflow-note.empty {
+  color: #555555;
+}
+
+.workflow-note-entry {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 8px;
+  align-items: start;
+  margin-top: 8px;
+}
+
+.workflow-note-entry textarea {
+  min-height: 58px;
+  resize: vertical;
+}
+
+.bayes-action-row {
+  justify-content: flex-end;
+  margin-top: 12px;
+}
+
+.population-template-strip {
+  align-items: end;
+  margin-top: 8px;
+}
+
+.population-template-strip label {
+  flex: 1 1 360px;
+}
+
+.population-covariates {
+  margin-top: 8px;
+}
+
+.custom-model-builder {
+  margin-top: 10px;
+  background: #e6e6e6;
+  border: 2px solid;
+  border-color: var(--dark) var(--light) var(--light) var(--dark);
+  padding: 8px;
+}
+
+.custom-model-builder summary {
+  cursor: pointer;
+  font-weight: 700;
+  color: #000080;
+}
+
+.full-width-label {
+  display: grid;
+  gap: 4px;
+  margin-top: 8px;
+}
+
+.full-width-label textarea {
+  width: 100%;
+  resize: vertical;
+}
+
+.model-card-actions {
+  justify-content: flex-end;
+  margin-top: 8px;
 }
 
 .plotly-panel {
@@ -716,9 +1043,15 @@ canvas {
 }
 
 #stats-histogram,
-#stats-scatter {
+#stats-waterfall,
+#stats-scatter,
+#stats-heatmap {
   min-height: 330px;
   margin-bottom: 10px;
+}
+
+#stats-outliers {
+  margin-top: 8px;
 }
 
 .model-library {
@@ -822,6 +1155,8 @@ canvas {
   }
 
   .form-grid.three-col,
+  .form-grid.four-col,
+  .help-leaf dl,
   .results-grid,
   .results-grid.compact {
     grid-template-columns: 1fr;

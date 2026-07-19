@@ -12,6 +12,9 @@ const state = {
   dataColumnVisibility: {},
   dataEditTimer: null,
   bayesAutoFitTimer: null,
+  antiNotes: [],
+  customBayesianModels: [],
+  activePopulationTemplate: null,
   validationResults: [],
   admin: {},
 };
@@ -33,6 +36,8 @@ const statFields = [
   "Age",
   "Height",
   "CrCl",
+  "BMI",
+  "BSA",
 ];
 
 const fixedStatFieldUnits = {
@@ -46,7 +51,12 @@ const fixedStatFieldUnits = {
   Age: () => "years",
   Height: () => "cm",
   CrCl: () => "mL/min",
+  BMI: () => "kg/m^2",
+  BSA: () => "m^2",
 };
+
+const statsCovariateFields = ["Weight", "Age", "Height", "CrCl", "BMI", "BSA"];
+const statsPkParameterFields = ["CL/F", "Vd/F", "AUC last", "AUC infinity", "Cmax", "Ke", "Half-life"];
 
 const dataColumns = [
   { field: "subject", label: "Subject", type: "text", group: "core", compact: true },
@@ -168,6 +178,96 @@ const modelLibrary = [
     validationStatus: "Framework card: validation pending protocol-specific data",
   },
   {
+    id: "vanco-obese-crass",
+    bayesTemplate: "vanco-obese-crass",
+    name: "Vancomycin Obese / Super-Obese Adult",
+    area: "antimicrobial",
+    drugClass: "Glycopeptide",
+    population: "Adults with obesity or super-obesity; use measured renal function, age, sex, weight, and local SCr assay context",
+    structure: "One-compartment IV infusion fitting scaffold with obesity-informed CL and V priors",
+    covariates: ["total body weight", "age", "CrCl", "serum creatinine", "sex", "BMI"],
+    assay: "Serum/plasma total vancomycin; actual dose and sample times required",
+    residualError: "15-20% proportional default until local TDM assay error is validated",
+    targets: "AUC24/MIC 400-600, with toxicity review for high AUC and trough",
+    citations: ["Crass et al. 2018 obese/super-obese vancomycin PopPK; Rybak et al. 2020 consensus guideline"],
+    validationStatus: "Literature-informed prior template: local validation required",
+  },
+  {
+    id: "vanco-neonate-frymoyer",
+    bayesTemplate: "vanco-neonate-frymoyer",
+    name: "Vancomycin Neonate / Infant",
+    area: "antimicrobial",
+    drugClass: "Glycopeptide",
+    population: "Neonates and young infants; requires weight, PMA, SCr, and exact postnatal timing",
+    structure: "One-compartment IV infusion template using maturation and renal-function covariates",
+    covariates: ["weight", "postmenstrual age", "serum creatinine", "postnatal age"],
+    assay: "Serum/plasma total vancomycin; neonatal SCr interpretation must be reviewed",
+    residualError: "15-25% proportional plus additive residual error recommended after site validation",
+    targets: "Neonatal AUC target depends on indication and institutional protocol",
+    citations: ["Frymoyer neonatal vancomycin model; Dao/Jacqz-Aigrain neonatal model evaluations"],
+    validationStatus: "Literature-informed prior template: neonatal specialist review required",
+  },
+  {
+    id: "gentamicin-neonate-neogent",
+    bayesTemplate: "gentamicin-neonate-neogent",
+    name: "Gentamicin Neonate / Infant",
+    area: "antimicrobial",
+    drugClass: "Aminoglycoside",
+    population: "Neonates and infants; requires weight, PMA/PNA, renal marker, and concentration timing",
+    structure: "Two-compartment IV infusion surrogate of published multi-compartment neonatal gentamicin models",
+    covariates: ["weight", "postmenstrual age", "postnatal age", "serum creatinine"],
+    assay: "Serum/plasma gentamicin; specify immunoassay platform and BLQ method",
+    residualError: "Combined proportional/additive error preferred; proportional scaffold used here",
+    targets: "Peak/MIC and trough safety endpoints are indication and age dependent",
+    citations: ["Germovsek et al. neoGent model; infant gentamicin PopPK literature"],
+    validationStatus: "Template only: two-compartment surrogate, not a validated neonatal engine",
+  },
+  {
+    id: "amikacin-icu-renal",
+    bayesTemplate: "amikacin-icu-renal",
+    name: "Amikacin ICU Renal Function",
+    area: "antimicrobial",
+    drugClass: "Aminoglycoside",
+    population: "Critically ill adult and pediatric patients with renal-function variability",
+    structure: "Two-compartment IV infusion scaffold with CrCl and weight-informed priors",
+    covariates: ["weight", "CrCl", "age", "critical illness", "renal replacement therapy flag"],
+    assay: "Serum/plasma amikacin; actual infusion and sample times required",
+    residualError: "Assay-specific combined residual error recommended",
+    targets: "Cmax/MIC efficacy and trough safety; target varies by pathogen and site",
+    citations: ["Amikacin ICU population PK/Bayesian fitting literature"],
+    validationStatus: "Literature-informed prior template: local validation required",
+  },
+  {
+    id: "tacrolimus-cyp3a5-renal-transplant",
+    bayesTemplate: "tacrolimus-cyp3a5-renal-transplant",
+    name: "Tacrolimus CYP3A5 Renal Transplant",
+    area: "transplant",
+    drugClass: "Calcineurin inhibitor",
+    population: "Adult renal transplant recipients; genotype, hematocrit, albumin, BSA, and post-transplant day influence exposure",
+    structure: "Oral absorption MAP scaffold with CYP3A5 clearance prior",
+    covariates: ["CYP3A5 genotype", "hematocrit", "BSA", "age", "albumin", "days post-transplant"],
+    assay: "Whole blood tacrolimus; LC-MS/MS vs immunoassay must be recorded",
+    residualError: "Assay and protocol-specific residual model required",
+    targets: "Trough/exposure targets depend on organ, time post-transplant, and protocol",
+    citations: ["Tacrolimus CYP3A5 renal transplant PopPK models"],
+    validationStatus: "Literature-informed prior template: transplant protocol validation required",
+  },
+  {
+    id: "busulfan-pediatric-bsa",
+    bayesTemplate: "busulfan-pediatric-bsa",
+    name: "Busulfan Pediatric BSA",
+    area: "oncology",
+    drugClass: "Alkylating agent",
+    population: "Pediatric conditioning regimens; BSA and age-dependent clearance are important",
+    structure: "One-compartment IV infusion scaffold with BSA-informed clearance prior",
+    covariates: ["BSA", "weight", "age", "infant flag", "conditioning protocol"],
+    assay: "Plasma busulfan; protocol-specific sampling and AUC target required",
+    residualError: "Protocol-specific residual error and calibration required",
+    targets: "Protocol-defined cumulative AUC and toxicity limits",
+    citations: ["Pediatric busulfan population PK and BSA dosing literature"],
+    validationStatus: "Literature-informed prior template: protocol validation required",
+  },
+  {
     id: "preclinical-species-allometry",
     name: "Preclinical Species Allometry",
     area: "preclinical",
@@ -180,6 +280,145 @@ const modelLibrary = [
     targets: "Protocol-specific exposure multiples and translational margins",
     citations: ["Preclinical PK allometry and toxicokinetic literature"],
     validationStatus: "Framework card: external validation not complete",
+  },
+];
+
+const specialPopulationTemplates = [
+  {
+    id: "vanco-obese-crass",
+    name: "Vancomycin obese/super-obese adult",
+    engine: "vancomycin-infusion",
+    note: "Obesity-informed vancomycin prior. Uses an intentionally conservative approximation from published covariate directionality; validate locally before dosing.",
+    derive(ctx) {
+      const weight = clamp(ctx.weight || 100, 45, 300);
+      const crcl = clamp(ctx.crcl || 90, 10, 220);
+      const age = clamp(ctx.age || 55, 18, 95);
+      return {
+        cl: roundTo(clamp(3.7 * (crcl / 90) ** 0.65 * (weight / 100) ** 0.25 * (age / 55) ** -0.18, 0.6, 12), 0.05),
+        v: roundTo(clamp(0.62 * weight, 25, 180), 0.5),
+        q: 4,
+        vp: roundTo(clamp(0.25 * weight, 12, 90), 0.5),
+        residualCv: 15,
+        clCv: 35,
+        vCv: 40,
+        qCv: 45,
+        vpCv: 45,
+      };
+    },
+  },
+  {
+    id: "vanco-neonate-frymoyer",
+    name: "Vancomycin neonate/infant maturation",
+    engine: "vancomycin-infusion",
+    note: "Neonatal vancomycin template using weight, PMA, and SCr maturation logic reported in neonatal model evaluations.",
+    derive(ctx) {
+      const weight = clamp(ctx.weight || 3.5, 0.4, 15);
+      const pma = clamp(ctx.pma || 40, 22, 60);
+      const scr = clamp(ctx.scr || 0.6, 0.1, 3);
+      const maturation = 1 / (1 + (pma / 34.8) ** -4.53);
+      return {
+        cl: roundTo(clamp(0.345 * (weight / 2.9) ** 0.75 * maturation * (1 / scr) ** 0.267, 0.01, 1.8), 0.005),
+        v: roundTo(clamp(0.72 * weight, 0.2, 14), 0.05),
+        q: roundTo(clamp(0.08 * weight, 0.01, 1.5), 0.01),
+        vp: roundTo(clamp(0.25 * weight, 0.1, 8), 0.05),
+        residualCv: 20,
+        clCv: 30,
+        vCv: 30,
+        qCv: 55,
+        vpCv: 55,
+      };
+    },
+  },
+  {
+    id: "gentamicin-neonate-neogent",
+    name: "Gentamicin neonate/infant",
+    engine: "custom-2comp-infusion",
+    note: "Two-compartment surrogate for published neonatal gentamicin multi-compartment models; useful for learning and sensitivity checks.",
+    derive(ctx) {
+      const weight = clamp(ctx.weight || 3.5, 0.4, 25);
+      const pma = clamp(ctx.pma || 38, 22, 80);
+      const pna = clamp(ctx.pna || 7, 0, 730);
+      const scr = clamp(ctx.scr || 0.6, 0.1, 3);
+      const maturation = clamp((pma / 40) ** 1.5 * (1 + Math.min(pna, 60) / 180) * (0.6 / scr) ** 0.25, 0.25, 2.2);
+      return {
+        cl: roundTo(clamp(6.2 * (weight / 70) ** 0.75 * maturation, 0.01, 2.5), 0.005),
+        v: roundTo(clamp(26.5 * (weight / 70), 0.15, 18), 0.05),
+        q: roundTo(clamp(2.2 * (weight / 70) ** 0.75, 0.01, 1.8), 0.01),
+        vp: roundTo(clamp(21.2 * (weight / 70), 0.1, 16), 0.05),
+        residualCv: 22,
+        clCv: 35,
+        vCv: 35,
+        qCv: 55,
+        vpCv: 55,
+      };
+    },
+  },
+  {
+    id: "amikacin-icu-renal",
+    name: "Amikacin ICU renal function",
+    engine: "custom-2comp-infusion",
+    note: "Renal-function and weight-informed two-compartment amikacin template for sparse concentration fitting.",
+    derive(ctx) {
+      const weight = clamp(ctx.weight || 75, 3, 180);
+      const crcl = clamp(ctx.crcl || 80, 5, 220);
+      return {
+        cl: roundTo(clamp(0.055 * crcl * (weight / 75) ** 0.2, 0.05, 12), 0.05),
+        v: roundTo(clamp(0.28 * weight, 1, 70), 0.5),
+        q: roundTo(clamp(0.035 * crcl, 0.05, 8), 0.05),
+        vp: roundTo(clamp(0.18 * weight, 1, 50), 0.5),
+        residualCv: 20,
+        clCv: 40,
+        vCv: 35,
+        qCv: 55,
+        vpCv: 55,
+      };
+    },
+  },
+  {
+    id: "tacrolimus-cyp3a5-renal-transplant",
+    name: "Tacrolimus CYP3A5 renal transplant",
+    engine: "oral",
+    note: "CYP3A5-informed tacrolimus oral prior. Whole-blood units, formulation, interactions, and transplant protocol must be reconciled.",
+    derive(ctx) {
+      const cyp = ctx.cyp3a5 || "poor";
+      const hct = clamp(ctx.hct || 40, 15, 60);
+      const bsa = clamp(ctx.bsa || estimateBsa(ctx.weight, ctx.height) || 1.8, 0.2, 3.2);
+      const age = clamp(ctx.age || 50, 18, 85);
+      const genotypeCl = cyp === "extensive" ? 45 : cyp === "intermediate" ? 29.5 : 19.8;
+      return {
+        cl: roundTo(clamp(genotypeCl * (bsa / 1.8) ** 0.75 * (40 / hct) ** 0.4 * (age / 50) ** -0.15, 3, 80), 0.1),
+        v: roundTo(clamp(690 * (bsa / 1.8), 100, 2500), 1),
+        ka: 3.6,
+        q: 20,
+        vp: 500,
+        residualCv: 25,
+        clCv: 45,
+        vCv: 50,
+        kaCv: 60,
+      };
+    },
+  },
+  {
+    id: "busulfan-pediatric-bsa",
+    name: "Busulfan pediatric BSA",
+    engine: "custom-iv-infusion",
+    note: "BSA-informed pediatric busulfan template for study/protocol exploration; cumulative AUC targets are protocol specific.",
+    derive(ctx) {
+      const weight = clamp(ctx.weight || 20, 2, 90);
+      const height = clamp(ctx.height || 110, 40, 190);
+      const bsa = clamp(ctx.bsa || estimateBsa(weight, height) || 0.8, 0.15, 2.3);
+      const age = clamp(ctx.age || 6, 0.1, 18);
+      const infantFactor = age <= 1 ? 0.78 : age <= 3 ? 1.08 : 1;
+      return {
+        cl: roundTo(clamp(5.47 * bsa * infantFactor, 0.3, 20), 0.05),
+        v: roundTo(clamp(0.65 * weight, 1.5, 80), 0.5),
+        q: roundTo(clamp(0.12 * weight, 0.1, 8), 0.05),
+        vp: roundTo(clamp(0.25 * weight, 1, 40), 0.5),
+        residualCv: 18,
+        clCv: 25,
+        vCv: 30,
+      };
+    },
   },
 ];
 
@@ -222,6 +461,27 @@ const demoCatalog = {
     antimicrobial: {
       drug: "vancomycin",
       subject: "VANC-001",
+      dose: 1250,
+      tau: 12,
+      infusion: 1.5,
+      mic: 1,
+      binding: 50,
+      targetMetric: "auc-mic",
+      targetMin: 400,
+      targetMax: 600,
+      troughMax: 20,
+    },
+  },
+  vancomycinPopulationStudy: {
+    workflow: "antimicrobial",
+    label: "Large vancomycin multipatient cohort",
+    description: "Thirty-two realistic de-identified adult TDM subjects with dose events, timed levels, covariates, renal-function spread, and intentional variability for PopPK/Stats exploration.",
+    source: "Literature-informed synthetic cohort for KineticRx feature testing; not a clinical validation dataset.",
+    rows: makeVancomycinPopulationStudyRows(),
+    settings: { dose: 1250, doseUnits: "mg", timeUnits: "hr", concUnits: "mg/L", terminalPoints: 4 },
+    antimicrobial: {
+      drug: "vancomycin",
+      subject: "VPOP-012",
       dose: 1250,
       tau: 12,
       infusion: 1.5,
@@ -327,6 +587,70 @@ function makeVancomycinRows() {
   ];
 }
 
+function makeVancomycinPopulationStudyRows() {
+  const rows = [];
+  for (let i = 1; i <= 32; i += 1) {
+    const subject = `VPOP-${String(i).padStart(3, "0")}`;
+    const age = 24 + ((i * 7) % 58);
+    const weight = roundTo(50 + ((i * 13) % 58) + (i % 4) * 1.8, 0.1);
+    const height = 150 + ((i * 5) % 42);
+    const crclBase = 32 + ((i * 17) % 112);
+    const crcl = roundTo(Math.max(18, crclBase - (age > 68 ? 20 : 0) + ((i % 5) - 2) * 2.5), 0.1);
+    const tau = crcl < 40 ? 24 : crcl < 70 ? 18 : 12;
+    const doseMgKg = crcl < 40 ? 11 : crcl < 70 ? 13 : 15;
+    const dose = clamp(Math.round((weight * doseMgKg) / 250) * 250, 750, 2000);
+    const infusion = dose >= 1500 ? 1.5 : 1;
+    const cl = roundTo(Math.max(1.1, 0.9 + crcl * 0.035 + weight * 0.008 - Math.max(age - 65, 0) * 0.012 + (((i * 11) % 9) - 4) * 0.12), 0.01);
+    const v = roundTo(Math.max(25, weight * 0.68 + ((i % 7) - 3) * 2.1), 0.1);
+    const shared = {
+      weight,
+      age,
+      height,
+      crcl,
+      route: "IV infusion",
+      infusion,
+      assay: i % 4 === 0 ? "LC-MS/MS vancomycin assay" : "clinical immunoassay",
+      matrix: "serum",
+      micSource: i % 5 === 0 ? "Etest MIC 1 mg/L" : "broth microdilution assumed MIC 1 mg/L",
+    };
+
+    [0, tau, tau * 2, tau * 3, tau * 4].forEach((time, doseIndex) => {
+      rows.push({
+        subject,
+        time,
+        concentration: "",
+        dose: doseIndex === 0 && i % 6 === 0 ? dose + 250 : dose,
+        evid: 1,
+        actualOffsetMinutes: doseIndex % 2 === 0 ? 0 : 5,
+        ...shared,
+      });
+    });
+
+    const observationTimes = [
+      tau + infusion + 1,
+      tau * 2 - 0.35,
+      tau * 3 + infusion + 0.75,
+      tau * 4 - 0.25,
+      tau * 4 + Math.min(8, tau / 2),
+    ];
+    observationTimes.forEach((time, obsIndex) => {
+      const raw = concentrationBySuperposition(time, { dose, tau, infusion, cl, v });
+      const residual = 1 + ((((i * 19) + (obsIndex * 7)) % 13) - 6) / 100;
+      const outlierMultiplier = i === 24 && obsIndex === 2 ? 1.45 : i === 29 && obsIndex === 1 ? 0.68 : 1;
+      rows.push({
+        subject,
+        time: roundTo(time, 0.01),
+        concentration: roundTo(Math.max(0.2, raw * residual * outlierMultiplier), 0.1),
+        dose: 0,
+        evid: 0,
+        actualOffsetMinutes: ((i + obsIndex) % 5 - 2) * 6,
+        ...shared,
+      });
+    });
+  }
+  return rows;
+}
+
 function makeAminoglycosideRows(subject, drug, weight, dose, mic, levels, infusion = 0.5) {
   const assay = drug === "amikacin" ? "amikacin immunoassay" : `${drug} immunoassay`;
   const shared = { route: "IV infusion", infusion, assay, matrix: "serum", micSource: `local antibiogram / isolate MIC ${mic} mg/L` };
@@ -423,7 +747,10 @@ document.addEventListener("DOMContentLoaded", () => {
   cacheElements();
   bindEvents();
   loadProfiles();
+  loadCustomBayesianModels();
+  populatePopulationTemplateSelect();
   loadAdminSettings();
+  loadAntimicrobialNotes();
   initializeStatsSelectors();
   loadDemoData();
   runAnalysis();
@@ -459,19 +786,31 @@ function cacheElements() {
   els.antiResults = document.getElementById("anti-results");
   els.antiChart = document.getElementById("anti-chart");
   els.antiGuidance = document.getElementById("anti-guidance");
+  els.antiAdvice = document.getElementById("anti-advice-card");
+  els.antiReferenceBody = document.getElementById("anti-reference-body");
+  els.antiPkSummary = document.getElementById("anti-pk-summary");
+  els.antiNoteList = document.getElementById("anti-note-list");
+  els.antiNoteInput = document.getElementById("anti-note-input");
   els.aminoPanel = document.getElementById("amino-nomogram-panel");
   els.aminoResults = document.getElementById("amino-nomogram-results");
   els.aminoChart = document.getElementById("amino-nomogram-chart");
   els.statsSummary = document.getElementById("stats-summary");
   els.statsTest = document.getElementById("stats-test");
   els.statsHistogram = document.getElementById("stats-histogram");
+  els.statsWaterfall = document.getElementById("stats-waterfall");
   els.statsScatter = document.getElementById("stats-scatter");
+  els.statsHeatmap = document.getElementById("stats-heatmap");
+  els.statsOutliers = document.getElementById("stats-outliers");
+  els.statsCovariateBody = document.getElementById("stats-covariate-body");
   els.covariate3d = document.getElementById("covariate-3d");
   els.validationSummary = document.getElementById("validation-summary");
   els.validationBody = document.getElementById("validation-body");
   els.validationNotes = document.getElementById("validation-notes");
   els.adminReadiness = document.getElementById("admin-readiness");
   els.subjectSelect = document.getElementById("subject-select");
+  els.bayesSubject = document.getElementById("bayes-subject");
+  els.bayesPopulationTemplate = document.getElementById("bayes-pop-template");
+  els.customModelSelect = document.getElementById("custom-model-select");
   els.pkChart = document.getElementById("pk-chart");
   els.bayesChart = document.getElementById("bayes-chart");
   els.reportOutput = document.getElementById("report-output");
@@ -529,10 +868,18 @@ function bindEvents() {
   document.getElementById("run-dose-rec").addEventListener("click", renderDoseRecommendation);
   document.getElementById("run-conversion").addEventListener("click", renderConversion);
   document.getElementById("redraw-plot").addEventListener("click", drawObservedProfile);
+  document.getElementById("plot-subject-mode").addEventListener("change", drawObservedProfile);
   document.getElementById("fit-bayes").addEventListener("click", fitBayesianModel);
   document.getElementById("load-be-demo").addEventListener("click", loadBeDemo);
   document.getElementById("run-be").addEventListener("click", runBioequivalence);
   document.getElementById("render-models").addEventListener("click", renderModelLibrary);
+  els.modelLibrary.addEventListener("click", (event) => {
+    const templateId = event.target.dataset.loadTemplate;
+    if (!templateId) return;
+    showView("bayes-view");
+    setValue("bayes-pop-template", templateId);
+    applyPopulationTemplate();
+  });
   document.getElementById("run-validation").addEventListener("click", () => runValidationChecks(true));
   document.getElementById("download-templates").addEventListener("click", downloadImportTemplates);
   document.getElementById("save-admin").addEventListener("click", saveAdminSettings);
@@ -543,6 +890,7 @@ function bindEvents() {
   document.getElementById("delete-profile").addEventListener("click", deleteProfile);
   document.getElementById("anti-defaults").addEventListener("click", applyAntimicrobialDefaults);
   document.getElementById("run-anti").addEventListener("click", evaluateAntimicrobialRegimen);
+  document.getElementById("anti-add-note").addEventListener("click", addAntimicrobialNote);
   document.getElementById("run-stats").addEventListener("click", renderStats);
   document.getElementById("draw-3d").addEventListener("click", renderStats);
   document.getElementById("copy-report").addEventListener("click", copyReport);
@@ -570,6 +918,12 @@ function bindEvents() {
   });
   document.getElementById("anti-drug").addEventListener("change", applyAntimicrobialDefaults);
   document.getElementById("bayes-model").addEventListener("change", applyBayesianModelDefaults);
+  document.getElementById("apply-pop-template").addEventListener("click", applyPopulationTemplate);
+  document.getElementById("save-custom-model").addEventListener("click", saveCustomBayesianModel);
+  document.getElementById("load-custom-model").addEventListener("click", loadSelectedCustomBayesianModel);
+  document.getElementById("delete-custom-model").addEventListener("click", deleteSelectedCustomBayesianModel);
+  document.getElementById("apply-custom-model").addEventListener("click", applyCustomModelDraft);
+  els.bayesSubject.addEventListener("change", () => setStatus(`Bayesian fit subject: ${els.bayesSubject.value === "all" ? "All analyzed subjects" : els.bayesSubject.value}`));
   document.querySelectorAll(".report-option").forEach((input) => {
     input.addEventListener("change", updateReport);
   });
@@ -1690,6 +2044,17 @@ function updateSubjectSelect() {
     ...subjects.map((subject) => `<option value="${escapeAttr(subject)}">Subject ${escapeHtml(subject)}</option>`),
   ].join("");
   els.subjectSelect.value = subjects.includes(current) ? current : "all";
+  updateBayesianSubjectSelect(subjects);
+}
+
+function updateBayesianSubjectSelect(subjects = state.subjectResults.map((row) => row.subject)) {
+  if (!els.bayesSubject) return;
+  const current = els.bayesSubject.value || "all";
+  els.bayesSubject.innerHTML = [
+    `<option value="all">All analyzed subjects</option>`,
+    ...subjects.map((subject) => `<option value="${escapeAttr(subject)}">Subject ${escapeHtml(subject)}</option>`),
+  ].join("");
+  els.bayesSubject.value = current === "all" || subjects.includes(current) ? current : "all";
 }
 
 function syncSubjectSelectors() {
@@ -1936,6 +2301,7 @@ function renderModelLibrary() {
         <dt>Targets</dt><dd>${escapeHtml(model.targets)}</dd>
         <dt>Citations</dt><dd>${escapeHtml(model.citations.join("; "))}</dd>
       </dl>
+      ${model.bayesTemplate ? `<div class="toolbar model-card-actions"><button type="button" data-load-template="${escapeAttr(model.bayesTemplate)}">Load Template</button></div>` : ""}
     </article>
   `).join("");
   const governance = [
@@ -1944,6 +2310,206 @@ function renderModelLibrary() {
     { level: "warn", text: "Future model promotion should require version lock, test fixtures, reviewer signature, and change-control notes." },
   ];
   els.modelGovernance.innerHTML = governance.map((item) => `<div class="diagnostic-item ${item.level}">${escapeHtml(item.text)}</div>`).join("");
+}
+
+function populatePopulationTemplateSelect() {
+  if (!els.bayesPopulationTemplate) return;
+  els.bayesPopulationTemplate.innerHTML = [
+    `<option value="">No population template</option>`,
+    ...specialPopulationTemplates.map((template) => `<option value="${escapeAttr(template.id)}">${escapeHtml(template.name)}</option>`),
+  ].join("");
+  renderCustomModelSelect();
+}
+
+function loadCustomBayesianModels() {
+  try {
+    state.customBayesianModels = JSON.parse(localStorage.getItem("kineticRxCustomBayesianModels") || "[]");
+  } catch {
+    state.customBayesianModels = [];
+  }
+  renderCustomModelSelect();
+}
+
+function persistCustomBayesianModels() {
+  localStorage.setItem("kineticRxCustomBayesianModels", JSON.stringify(state.customBayesianModels));
+}
+
+function renderCustomModelSelect() {
+  if (!els.customModelSelect) return;
+  els.customModelSelect.innerHTML = state.customBayesianModels.length
+    ? state.customBayesianModels.map((model) => `<option value="${escapeAttr(model.id)}">${escapeHtml(model.name)}</option>`).join("")
+    : `<option value="">No custom models saved</option>`;
+}
+
+function applyPopulationTemplate() {
+  const template = specialPopulationTemplates.find((item) => item.id === valueOf("bayes-pop-template"));
+  if (!template) {
+    state.activePopulationTemplate = null;
+    setStatus("No population model template selected");
+    return;
+  }
+  const covariates = readPopulationTemplateCovariates();
+  const priors = template.derive(covariates);
+  applyBayesianPriorSet(priors);
+  setValue("bayes-model", template.engine);
+  state.activePopulationTemplate = {
+    id: template.id,
+    name: template.name,
+    covariates,
+    note: template.note,
+  };
+  setStatus(`${template.name} priors applied; verify covariates and validation status before fitting`);
+  updateReport();
+}
+
+function readPopulationTemplateCovariates() {
+  const selected = els.bayesSubject?.value || "all";
+  const subjects = state.subjectResults.map((row) => row.subject);
+  const subject = selected === "all" ? subjects[0] : selected;
+  return readPopulationTemplateCovariatesForSubject(subject);
+}
+
+function readPopulationTemplateCovariatesForSubject(subject) {
+  const rows = getCleanData().filter((row) => String(row.subject) === String(subject));
+  const profile = state.profiles.find((item) => String(item.subject) === String(subject)) || {};
+  const rowCovariates = {
+    weight: firstFinite(rows.map((row) => row.weight)),
+    age: firstFinite(rows.map((row) => row.age)),
+    height: firstFinite(rows.map((row) => row.height)),
+    crcl: firstFinite(rows.map((row) => row.crcl)),
+  };
+  const weight = rowCovariates.weight || toNumber(profile.weight);
+  const age = rowCovariates.age || toNumber(profile.age);
+  const height = rowCovariates.height || toNumber(profile.height);
+  const crcl = rowCovariates.crcl || toNumber(profile.crcl);
+  const estimatedBsa = estimateBsa(weight, height);
+  const bsa = Number.isFinite(estimatedBsa) ? estimatedBsa : readNumber("pop-bsa", NaN);
+  if (Number.isFinite(bsa) && String(subject) === String((els.bayesSubject?.value === "all" ? state.subjectResults[0]?.subject : els.bayesSubject?.value))) {
+    setValue("pop-bsa", roundTo(bsa, 0.01));
+  }
+  return {
+    subject,
+    weight,
+    age,
+    height,
+    crcl,
+    bsa,
+    scr: readNumber("pop-scr", 1),
+    pma: readNumber("pop-pma", 40),
+    pna: readNumber("pop-pna", 7),
+    hct: readNumber("pop-hct", 40),
+    albumin: readNumber("pop-albumin", 3.5),
+    cyp3a5: valueOf("pop-cyp3a5"),
+  };
+}
+
+function firstFinite(values) {
+  return values.find((value) => Number.isFinite(value));
+}
+
+function estimateBsa(weight, height) {
+  if (!Number.isFinite(weight) || !Number.isFinite(height) || weight <= 0 || height <= 0) return NaN;
+  return Math.sqrt((height * weight) / 3600);
+}
+
+function applyBayesianPriorSet(priors) {
+  setValue("prior-cl", priors.cl);
+  setValue("prior-cl-cv", cvToPercent(priors.clCv, 30));
+  setValue("range-cl", (priors.clRange ?? 0.9) * 100);
+  setValue("prior-v", priors.v);
+  setValue("prior-v-cv", cvToPercent(priors.vCv, 35));
+  setValue("range-v", (priors.vRange ?? 1) * 100);
+  setValue("prior-ka", priors.ka ?? readNumber("prior-ka", 1.2));
+  setValue("prior-ka-cv", cvToPercent(priors.kaCv, 50));
+  setValue("prior-q", priors.q ?? readNumber("prior-q", 3));
+  setValue("prior-q-cv", cvToPercent(priors.qCv, 45));
+  setValue("range-q", (priors.qRange ?? 0.9) * 100);
+  setValue("prior-vp", priors.vp ?? readNumber("prior-vp", 35));
+  setValue("prior-vp-cv", cvToPercent(priors.vpCv, 45));
+  setValue("range-vp", (priors.vpRange ?? 1) * 100);
+  setValue("residual-cv", priors.residualCv ?? readNumber("residual-cv", 20));
+}
+
+function cvToPercent(value, fallbackPercent) {
+  if (!Number.isFinite(value)) return fallbackPercent;
+  return value > 1 ? value : value * 100;
+}
+
+function readCustomModelDraft() {
+  return {
+    id: els.customModelSelect?.value || `custom-model-${Date.now()}`,
+    name: valueOf("custom-model-name") || "Custom compartment model",
+    engine: valueOf("custom-model-structure"),
+    assay: valueOf("custom-model-assay"),
+    cl: readNumber("prior-cl", 5),
+    clCv: readNumber("prior-cl-cv", 30) / 100,
+    clRange: readNumber("range-cl", 80) / 100,
+    v: readNumber("prior-v", 50),
+    vCv: readNumber("prior-v-cv", 30) / 100,
+    vRange: readNumber("range-v", 80) / 100,
+    ka: readNumber("prior-ka", 1.2),
+    kaCv: readNumber("prior-ka-cv", 50) / 100,
+    q: readNumber("custom-model-q", readNumber("prior-q", 3)),
+    qCv: readNumber("prior-q-cv", 45) / 100,
+    qRange: readNumber("range-q", 90) / 100,
+    vp: readNumber("custom-model-vp", readNumber("prior-vp", 35)),
+    vpCv: readNumber("prior-vp-cv", 45) / 100,
+    vpRange: readNumber("range-vp", 100) / 100,
+    residualCv: readNumber("residual-cv", 20),
+    status: valueOf("custom-model-status") || "User-defined exploratory model",
+    notes: valueOf("custom-model-notes"),
+  };
+}
+
+function saveCustomBayesianModel() {
+  const draft = readCustomModelDraft();
+  const existingIndex = state.customBayesianModels.findIndex((model) => model.id === draft.id);
+  if (existingIndex >= 0) state.customBayesianModels[existingIndex] = draft;
+  else state.customBayesianModels.push(draft);
+  persistCustomBayesianModels();
+  renderCustomModelSelect();
+  els.customModelSelect.value = draft.id;
+  setStatus(`Custom model saved: ${draft.name}`);
+}
+
+function loadSelectedCustomBayesianModel() {
+  const model = state.customBayesianModels.find((item) => item.id === els.customModelSelect.value);
+  if (!model) {
+    setStatus("No custom Bayesian model selected");
+    return;
+  }
+  setValue("custom-model-name", model.name);
+  setValue("custom-model-structure", model.engine);
+  setValue("custom-model-assay", model.assay);
+  setValue("custom-model-q", model.q);
+  setValue("custom-model-vp", model.vp);
+  setValue("custom-model-status", model.status);
+  setValue("custom-model-notes", model.notes);
+  applyBayesianPriorSet(model);
+  applyCustomModelDraft();
+}
+
+function deleteSelectedCustomBayesianModel() {
+  const id = els.customModelSelect.value;
+  state.customBayesianModels = state.customBayesianModels.filter((model) => model.id !== id);
+  persistCustomBayesianModels();
+  renderCustomModelSelect();
+  setStatus("Custom model deleted");
+}
+
+function applyCustomModelDraft() {
+  const model = readCustomModelDraft();
+  setValue("bayes-model", model.engine);
+  applyBayesianPriorSet(model);
+  state.activePopulationTemplate = {
+    id: model.id,
+    name: model.name,
+    covariates: readPopulationTemplateCovariates(),
+    note: `${model.status}. ${model.notes || ""}`.trim(),
+    custom: true,
+  };
+  setStatus(`${model.name} applied to Bayesian fitting`);
+  updateReport();
 }
 
 function loadAdminSettings() {
@@ -2446,8 +3012,9 @@ function evaluateAntimicrobialRegimen(updateStatus = true) {
   const infusion = Math.min(readNumber("anti-infusion", NaN), tau);
   const pk = getAntimicrobialPk({ dose, tau, infusion });
   if (!pk) {
-    els.antiResults.innerHTML = resultCard(["Status", "Analyze a subject first"]);
+    els.antiResults.innerHTML = resultCard(["Status", "Analyze a subject first", "warn"]);
     clearCanvas(els.antiChart);
+    clearAntimicrobialWorkflowPanels();
     return;
   }
 
@@ -2462,8 +3029,9 @@ function evaluateAntimicrobialRegimen(updateStatus = true) {
   const unitCheck = antimicrobialUnitCheck();
   const inputErrors = validateAntimicrobialInputs({ dose, tau, infusion, mic, targetMin, pk });
   if (inputErrors.length) {
-    els.antiResults.innerHTML = inputErrors.map((message) => resultCard(["Regimen issue", message])).join("");
+    els.antiResults.innerHTML = inputErrors.map((message) => resultCard(["Regimen issue", message, "error"])).join("");
     clearCanvas(els.antiChart);
+    clearAntimicrobialWorkflowPanels();
     if (updateStatus) setStatus("Antimicrobial regimen needs valid dose, interval, infusion, MIC, target, and PK values");
     return;
   }
@@ -2519,16 +3087,201 @@ function evaluateAntimicrobialRegimen(updateStatus = true) {
     ["Cmax/MIC", fmt(cmaxMic)],
     ["Free %T>MIC", `${fmt(freeTime)}%`],
     ["Cmax / Cmin", `${fmt(cmax)} / ${fmt(cmin)}`],
-    ["Target", targetHit ? "Attained" : "Not attained"],
-    ["Trough", troughOk ? "OK" : "High"],
+    ["Target", targetHit ? "Attained" : "Not attained", targetHit ? "ok" : "error"],
+    ["Trough", troughOk ? "OK" : "High", troughOk ? "ok" : "warn"],
     ["Time to target attainment", formatTargetAttainmentTime(timeToTarget, regimenStartMs)],
     ["Unit check", unitCheck.ok ? "Compatible" : unitCheck.message],
     ["Suggested dose", recommendation],
   ];
   els.antiResults.innerHTML = cards.map(resultCard).join("");
+  renderAntimicrobialWorkflowPanels({
+    pk,
+    dose,
+    tau,
+    infusion,
+    mic,
+    freeFraction,
+    targetMetric,
+    targetMin,
+    targetMax,
+    troughMax,
+    targetHit,
+    troughOk,
+    recommendation,
+  });
   drawAntimicrobialChart(simulated, mic, freeFraction);
   updateReport();
   if (updateStatus) setStatus("Antimicrobial regimen evaluated");
+}
+
+function clearAntimicrobialWorkflowPanels() {
+  if (els.antiAdvice) els.antiAdvice.innerHTML = "";
+  if (els.antiReferenceBody) els.antiReferenceBody.innerHTML = "";
+  if (els.antiPkSummary) els.antiPkSummary.innerHTML = "";
+  renderAntimicrobialNotes();
+}
+
+function renderAntimicrobialWorkflowPanels(settings) {
+  renderAntimicrobialAdvice(settings);
+  renderAntimicrobialReferenceTable(settings);
+  renderAntimicrobialPkSummary(settings);
+  renderAntimicrobialNotes();
+}
+
+function renderAntimicrobialAdvice(settings) {
+  if (!els.antiAdvice) return;
+  const { pk, targetHit, troughOk, recommendation, dose, tau, infusion, mic, targetMetric, targetMin, targetMax } = settings;
+  const fit = antimicrobialFitSummary(pk.subject);
+  const targetText = `${describeTargetMetric(targetMetric)} ${fmt(targetMin)}${Number.isFinite(targetMax) ? `-${fmt(targetMax)}` : "+"}`;
+  const decision = targetHit && troughOk ? "No change advised" : "Change advised";
+  const tone = targetHit && troughOk ? "ok" : "error";
+  els.antiAdvice.innerHTML = `
+    <div class="workflow-card-title ${tone}">${escapeHtml(decision)}</div>
+    <dl class="workflow-definition-list">
+      <dt>Current regimen</dt><dd>${fmt(dose)} mg every ${fmt(tau)} h as a ${fmt(infusion)} h infusion</dd>
+      <dt>Dose advice</dt><dd>${escapeHtml(recommendation)}</dd>
+      <dt>Target</dt><dd>${escapeHtml(targetText)} at MIC ${fmt(mic)} mg/L</dd>
+      <dt>Model fit</dt><dd class="${escapeAttr(fit.level)}">${escapeHtml(fit.text)}</dd>
+      <dt>PK source</dt><dd>${escapeHtml(pk.source || "NCA fallback")}</dd>
+    </dl>
+  `;
+}
+
+function antimicrobialFitSummary(subject) {
+  const fit = state.bayes;
+  if (fit?.fitQuality && fit.subject === subject) {
+    return { text: `${fit.fitQuality.grade}: ${fit.fitQuality.message}`, level: fit.fitQuality.level || "" };
+  }
+  if (fit?.batch && fit.fitQuality) {
+    return { text: `Batch Bayesian review available: ${fit.fitQuality.message}`, level: fit.fitQuality.level || "" };
+  }
+  return { text: "Fit not available; run Bayesian PK after levels return.", level: "warn" };
+}
+
+function renderAntimicrobialReferenceTable(settings) {
+  if (!els.antiReferenceBody) return;
+  els.antiReferenceBody.innerHTML = makeAntimicrobialDoseStrategies(settings).map((row) => `
+    <tr class="${row.targetHit ? "strategy-ok" : "strategy-error"}">
+      <td>${escapeHtml(row.label)}</td>
+      <td>${formatDoseDisplay(row.dose)}</td>
+      <td>${formatHoursDisplay(row.tau)}</td>
+      <td>${formatHoursDisplay(row.infusion)}</td>
+      <td>${formatClinicalNumber(row.metrics.auc24)}</td>
+      <td>${formatClinicalNumber(row.metrics.cmax)} / ${formatClinicalNumber(row.metrics.cmin)}</td>
+      <td>${row.targetHit ? "Attained" : "Not attained"}</td>
+      <td>${row.troughOk ? "OK" : "High"}</td>
+    </tr>
+  `).join("");
+}
+
+function makeAntimicrobialDoseStrategies(settings) {
+  const { pk, dose, tau, infusion, mic, freeFraction, targetMetric, targetMin, targetMax, troughMax } = settings;
+  const multipliers = [
+    ["-50%", 0.5],
+    ["-25%", 0.75],
+    ["Current", 1],
+    ["+25%", 1.25],
+    ["+50%", 1.5],
+  ];
+  return multipliers.map(([label, multiplier]) => {
+    const candidateDose = Math.max(1, Math.round((dose * multiplier) / 10) * 10);
+    const simulated = simulateIntermittentInfusion({ dose: candidateDose, tau, infusion, cl: pk.cl, v: pk.v, duration: Math.max(120, 96 + tau) });
+    const interval = simulated.filter((point) => point.time >= 72 && point.time <= 72 + tau);
+    const metrics = calculateAntimicrobialMetrics(interval, { mic, freeFraction, targetMetric, targetMin, targetMax });
+    const targetHit = metrics.currentMetric >= targetMin && (!Number.isFinite(targetMax) || metrics.currentMetric <= targetMax);
+    const troughOk = metrics.cmin <= troughMax;
+    return { label, dose: candidateDose, tau, infusion, metrics, targetHit, troughOk };
+  });
+}
+
+function formatDoseDisplay(value) {
+  return Number.isFinite(value) ? `${Math.round(value).toLocaleString(undefined, { maximumFractionDigits: 0 })} mg` : "N/A";
+}
+
+function formatHoursDisplay(value) {
+  return Number.isFinite(value) ? `${Number(value).toLocaleString(undefined, { maximumFractionDigits: 2, useGrouping: false })} h` : "N/A";
+}
+
+function formatClinicalNumber(value) {
+  if (!Number.isFinite(value)) return "N/A";
+  if (Math.abs(value) >= 100) return value.toLocaleString(undefined, { maximumFractionDigits: 0 });
+  if (Math.abs(value) >= 10) return value.toLocaleString(undefined, { maximumFractionDigits: 1 });
+  return value.toLocaleString(undefined, { maximumFractionDigits: 2 });
+}
+
+function renderAntimicrobialPkSummary(settings) {
+  if (!els.antiPkSummary) return;
+  const { pk, targetHit, troughOk } = settings;
+  const subjectRows = getCleanData().filter((row) => row.subject === pk.subject);
+  const covariateRow = subjectRows.find((row) => Number.isFinite(row.weight) || Number.isFinite(row.age) || Number.isFinite(row.crcl)) || {};
+  const observedCount = subjectRows.filter(isObservation).length;
+  const doseCount = subjectRows.filter((row) => row.evid === 1).length;
+  els.antiPkSummary.innerHTML = `
+    <div class="workflow-subtitle">Patient Descriptors & PK Estimates</div>
+    <div class="anti-param-grid">
+      ${resultCard(["CL", `${fmt(pk.cl)} L/h`])}
+      ${resultCard(["V", `${fmt(pk.v)} L`])}
+      ${resultCard(["Half-life", `${fmt(Math.log(2) / (pk.cl / pk.v))} h`])}
+      ${resultCard(["Target", targetHit ? "Attained" : "Not attained", targetHit ? "ok" : "error"])}
+      ${resultCard(["Trough", troughOk ? "OK" : "High", troughOk ? "ok" : "warn"])}
+      ${resultCard(["Dose / levels", `${doseCount} / ${observedCount}`])}
+    </div>
+    <dl class="workflow-definition-list compact-definition-list">
+      <dt>Weight</dt><dd>${Number.isFinite(covariateRow.weight) ? `${fmt(covariateRow.weight)} kg` : "not entered"}</dd>
+      <dt>Age</dt><dd>${Number.isFinite(covariateRow.age) ? `${fmt(covariateRow.age)} years` : "not entered"}</dd>
+      <dt>CrCl</dt><dd>${Number.isFinite(covariateRow.crcl) ? `${fmt(covariateRow.crcl)} mL/min` : "not entered"}</dd>
+      <dt>Latest level</dt><dd>${formatLatestAntimicrobialLevel(subjectRows)}</dd>
+    </dl>
+  `;
+}
+
+function formatLatestAntimicrobialLevel(rows) {
+  const latest = rows.filter(isObservation).sort((a, b) => b.time - a.time)[0];
+  if (!latest) return "no level entered";
+  return `${fmt(latest.concentration)} ${valueOf("conc-units")} at ${formatAnalysisTime(latest)}`;
+}
+
+function loadAntimicrobialNotes() {
+  try {
+    state.antiNotes = JSON.parse(localStorage.getItem("kineticRxAntiNotes") || "[]");
+  } catch {
+    state.antiNotes = [];
+  }
+}
+
+function persistAntimicrobialNotes() {
+  localStorage.setItem("kineticRxAntiNotes", JSON.stringify(state.antiNotes));
+}
+
+function addAntimicrobialNote() {
+  const text = els.antiNoteInput?.value.trim();
+  if (!text) return;
+  state.antiNotes.unshift({
+    id: `anti-note-${Date.now()}`,
+    subject: els.antiSubject?.value || "unknown",
+    drug: valueOf("anti-drug"),
+    text,
+    savedAt: new Date().toISOString(),
+  });
+  els.antiNoteInput.value = "";
+  persistAntimicrobialNotes();
+  renderAntimicrobialNotes();
+  setStatus("Antimicrobial note added");
+}
+
+function renderAntimicrobialNotes() {
+  if (!els.antiNoteList) return;
+  const subject = els.antiSubject?.value;
+  const notes = state.antiNotes.filter((note) => !subject || note.subject === subject).slice(0, 5);
+  els.antiNoteList.innerHTML = notes.length
+    ? notes.map((note) => `
+      <div class="workflow-note">
+        <strong>${escapeHtml(note.drug)} ${escapeHtml(note.subject)}</strong>
+        <span>${formatDateTime(Date.parse(note.savedAt))}</span>
+        <p>${escapeHtml(note.text)}</p>
+      </div>
+    `).join("")
+    : `<div class="workflow-note empty">No notes for this subject yet.</div>`;
 }
 
 function getAntimicrobialPk(settings = {}) {
@@ -2979,6 +3732,8 @@ function buildStatRows() {
     const profileAge = toNumber(profile?.age);
     const profileHeight = toNumber(profile?.height);
     const profileCrcl = toNumber(profile?.crcl);
+    const weight = Number.isFinite(first.weight) ? first.weight : profileWeight;
+    const height = Number.isFinite(first.height) ? first.height : profileHeight;
     return {
       subject: result.subject,
       "AUC last": result.aucLast,
@@ -2991,12 +3746,24 @@ function buildStatRows() {
       "Vd/F": result.volume,
       Ka: result.ka,
       "% extrapolated": result.percentExtrapolated,
-      Weight: Number.isFinite(first.weight) ? first.weight : profileWeight,
+      Weight: weight,
       Age: Number.isFinite(first.age) ? first.age : profileAge,
-      Height: Number.isFinite(first.height) ? first.height : profileHeight,
+      Height: height,
       CrCl: Number.isFinite(first.crcl) ? first.crcl : profileCrcl,
+      BMI: calculateBmi(weight, height),
+      BSA: calculateBsa(weight, height),
     };
   });
+}
+
+function calculateBmi(weightKg, heightCm) {
+  if (!Number.isFinite(weightKg) || !Number.isFinite(heightCm) || weightKg <= 0 || heightCm <= 0) return NaN;
+  return weightKg / ((heightCm / 100) ** 2);
+}
+
+function calculateBsa(weightKg, heightCm) {
+  if (!Number.isFinite(weightKg) || !Number.isFinite(heightCm) || weightKg <= 0 || heightCm <= 0) return NaN;
+  return Math.sqrt((heightCm * weightKg) / 3600);
 }
 
 function renderStats() {
@@ -3048,7 +3815,11 @@ function renderStats() {
     : "Enter a literature value and use at least two numeric parameter values to run a one-sample t-test.";
   els.statsTest.textContent = `${regressionText} ${testText}`;
   drawStatsHistogram(values, param);
+  drawStatsWaterfall(rows, param);
   drawStatsScatter(rows, xField, yField, regression);
+  drawStatsCorrelationHeatmap(rows);
+  renderStatsOutliers(rows, param);
+  renderCovariateScreen(rows);
   draw3dCovariates();
 }
 
@@ -3192,7 +3963,7 @@ function chooseBestStatsPair(rows) {
 }
 
 function chooseBestStatsTriple(rows) {
-  const candidates = ["Weight", "CrCl", "Age", "Height", "AUC last", "Cmax", "CL/F", "Vd/F", "Half-life"];
+  const candidates = ["Weight", "CrCl", "Age", "Height", "BMI", "BSA", "AUC last", "Cmax", "CL/F", "Vd/F", "Half-life"];
   let best = null;
   candidates.forEach((xField) => {
     candidates.forEach((yField) => {
@@ -3317,6 +4088,206 @@ function drawStatsScatter(rows, xField, yField, regression) {
   ), plotlyConfig("kineticrx_correlation_plot"));
 }
 
+function drawStatsWaterfall(rows, param) {
+  if (!els.statsWaterfall) return;
+  const plotRows = rows
+    .filter((row) => Number.isFinite(row[param]))
+    .sort((a, b) => a[param] - b[param]);
+  if (!window.Plotly) {
+    els.statsWaterfall.innerHTML = `<div class="note-box">Plotly did not load, so the ${escapeHtml(param)} waterfall cannot be drawn.</div>`;
+    return;
+  }
+  if (plotRows.length < 2) {
+    els.statsWaterfall.innerHTML = `<div class="note-box">Need at least two numeric ${escapeHtml(param)} values for subject variability waterfall.</div>`;
+    return;
+  }
+  const values = plotRows.map((row) => row[param]);
+  const summary = summarizeValues(values);
+  Plotly.react(els.statsWaterfall, [{
+    type: "bar",
+    name: param,
+    x: plotRows.map((row) => row.subject),
+    y: values,
+    marker: {
+      color: values.map((value) => value >= summary.median ? "#356df3" : "#14c8b7"),
+      line: { color: "#000000", width: 1 },
+    },
+    customdata: values.map((value) => summary.median ? ((value - summary.median) / summary.median) * 100 : NaN),
+    hovertemplate: `Subject %{x}<br>${axisTitleForStatField(param)}: %{y:.4g}<br>Difference from median %{customdata:.2f}%<extra></extra>`,
+  }], retroPlotLayout(
+    `${param} Subject Variability`,
+    "Subject",
+    axisTitleForStatField(param),
+    {
+      shapes: [{
+        type: "line",
+        xref: "paper",
+        yref: "y",
+        x0: 0,
+        x1: 1,
+        y0: summary.median,
+        y1: summary.median,
+        line: { color: "#c00000", width: 2, dash: "dash" },
+      }],
+      annotations: [{
+        xref: "paper",
+        yref: "y",
+        x: 1,
+        y: summary.median,
+        text: `Median ${fmt(summary.median)}`,
+        showarrow: false,
+        xanchor: "right",
+        yanchor: "bottom",
+        bgcolor: "#ffffcc",
+        bordercolor: "#808080",
+        font: { size: 11, color: "#000000" },
+      }],
+    }
+  ), plotlyConfig("kineticrx_subject_waterfall"));
+}
+
+function renderStatsOutliers(rows, param) {
+  if (!els.statsOutliers) return;
+  const values = rows.map((row) => row[param]).filter(Number.isFinite);
+  if (values.length < 3) {
+    els.statsOutliers.innerHTML = `<div class="diagnostic-item warn">Need at least three numeric ${escapeHtml(param)} values for outlier screening.</div>`;
+    return;
+  }
+  const sorted = [...values].sort((a, b) => a - b);
+  const q1 = percentile(sorted, 0.25);
+  const median = percentile(sorted, 0.5);
+  const q3 = percentile(sorted, 0.75);
+  const iqr = q3 - q1;
+  const mad = percentile(values.map((value) => Math.abs(value - median)).sort((a, b) => a - b), 0.5);
+  const lower = q1 - 1.5 * iqr;
+  const upper = q3 + 1.5 * iqr;
+  const findings = rows
+    .filter((row) => Number.isFinite(row[param]))
+    .map((row) => {
+      const modifiedZ = mad > 0 ? 0.6745 * (row[param] - median) / mad : 0;
+      const iqrFlag = row[param] < lower || row[param] > upper;
+      const zFlag = Math.abs(modifiedZ) > 3.5;
+      return { row, modifiedZ, iqrFlag, zFlag };
+    })
+    .filter((item) => item.iqrFlag || item.zFlag);
+
+  const baseline = `<div class="diagnostic-item ok">Screened ${values.length} ${escapeHtml(param)} values. Median ${fmt(median)}, IQR ${fmt(iqr)}.</div>`;
+  if (!findings.length) {
+    els.statsOutliers.innerHTML = `${baseline}<div class="diagnostic-item ok">No IQR or modified-z outliers detected for ${escapeHtml(param)}.</div>`;
+    return;
+  }
+  els.statsOutliers.innerHTML = baseline + findings.map((item) => `
+    <div class="diagnostic-item warn">
+      Subject ${escapeHtml(item.row.subject)}: ${escapeHtml(param)} ${fmt(item.row[param])}; modified z ${fmt(item.modifiedZ)}.
+      Review dose/time/BLQ handling, assay, covariates, and terminal phase selection.
+    </div>
+  `).join("");
+}
+
+function renderCovariateScreen(rows) {
+  if (!els.statsCovariateBody) return;
+  const signals = covariateScreenSignals(rows);
+  els.statsCovariateBody.innerHTML = signals.length
+    ? signals.slice(0, 12).map((signal) => `
+      <tr class="${signal.tone === "ok" ? "strategy-ok" : signal.tone === "warn" ? "strategy-warn" : ""}">
+        <td>${escapeHtml(signal.covariate)}</td>
+        <td>${escapeHtml(signal.parameter)}</td>
+        <td>${signal.n}</td>
+        <td>${fmt(signal.r)}</td>
+        <td>${Number.isFinite(signal.p) ? fmt(signal.p) : "N/A"}</td>
+        <td>${Number.isFinite(signal.impactPercent) ? `${fmt(signal.impactPercent)}%` : "N/A"}</td>
+        <td>${escapeHtml(signal.label)}</td>
+      </tr>
+    `).join("")
+    : `<tr><td colspan="7">Add at least three subjects with covariates and PK parameters for screening.</td></tr>`;
+}
+
+function covariateScreenSignals(rows) {
+  const signals = [];
+  statsCovariateFields.forEach((covariate) => {
+    statsPkParameterFields.forEach((parameter) => {
+      const paired = getPairedStatRows(rows, covariate, parameter);
+      if (paired.length < 3) return;
+      const x = paired.map((item) => item.x);
+      const y = paired.map((item) => item.y);
+      const regression = linearRegression(x, y);
+      const p = correlationPValue(regression.r, paired.length);
+      const impactPercent = iqrImpactPercent(x, y, regression.slope);
+      const magnitude = Math.abs(regression.r);
+      const strong = magnitude >= 0.7 || (Number.isFinite(p) && p < 0.05 && magnitude >= 0.5);
+      const moderate = magnitude >= 0.45 || Math.abs(impactPercent) >= 20;
+      signals.push({
+        covariate,
+        parameter,
+        n: paired.length,
+        r: regression.r,
+        p,
+        impactPercent,
+        label: strong ? "Strong signal" : moderate ? "Moderate signal" : "Weak/no signal",
+        tone: strong ? "ok" : moderate ? "warn" : "",
+      });
+    });
+  });
+  return signals.sort((a, b) => {
+    const aScore = Math.abs(a.r || 0) + Math.abs(a.impactPercent || 0) / 100;
+    const bScore = Math.abs(b.r || 0) + Math.abs(b.impactPercent || 0) / 100;
+    return bScore - aScore;
+  });
+}
+
+function iqrImpactPercent(x, y, slope) {
+  if (!Number.isFinite(slope)) return NaN;
+  const sortedX = [...x].sort((a, b) => a - b);
+  const sortedY = [...y].sort((a, b) => a - b);
+  const iqrX = percentile(sortedX, 0.75) - percentile(sortedX, 0.25);
+  const medianY = percentile(sortedY, 0.5);
+  if (!Number.isFinite(iqrX) || !Number.isFinite(medianY) || medianY === 0) return NaN;
+  return (slope * iqrX / medianY) * 100;
+}
+
+function drawStatsCorrelationHeatmap(rows) {
+  if (!els.statsHeatmap) return;
+  if (!window.Plotly) {
+    els.statsHeatmap.innerHTML = `<div class="note-box">Plotly did not load, so the covariate heatmap cannot be drawn.</div>`;
+    return;
+  }
+  const fields = [...statsCovariateFields, ...statsPkParameterFields];
+  const usable = fields.filter((field) => rows.filter((row) => Number.isFinite(row[field])).length >= 3);
+  if (usable.length < 2) {
+    els.statsHeatmap.innerHTML = `<div class="note-box">Need at least two numeric fields with three subjects for the correlation heatmap.</div>`;
+    return;
+  }
+  const z = usable.map((yField) => usable.map((xField) => {
+    const paired = getPairedStatRows(rows, xField, yField);
+    if (paired.length < 3) return NaN;
+    return linearRegression(paired.map((row) => row.x), paired.map((row) => row.y)).r;
+  }));
+  Plotly.react(els.statsHeatmap, [{
+    type: "heatmap",
+    x: usable,
+    y: usable,
+    z,
+    zmin: -1,
+    zmax: 1,
+    colorscale: [
+      [0, "#2f5bd5"],
+      [0.5, "#ffffff"],
+      [1, "#e3342f"],
+    ],
+    colorbar: { title: "r" },
+    hovertemplate: "%{y} vs %{x}<br>Pearson r %{z:.3f}<extra></extra>",
+  }], retroPlotLayout(
+    "PK/Covariate Correlation Heatmap",
+    "Field",
+    "Field",
+    {
+      margin: { l: 110, r: 40, t: 54, b: 100 },
+      xaxis: { tickangle: -35 },
+      yaxis: { autorange: "reversed" },
+    }
+  ), plotlyConfig("kineticrx_covariate_heatmap"));
+}
+
 function draw3dCovariates() {
   const rows = buildStatRows();
   const mode = valueOf("stats-3d-mode");
@@ -3379,53 +4350,216 @@ function draw3dCovariates() {
 }
 
 function fitBayesianModel(options = {}) {
-  const selectedSubject = els.subjectSelect.value;
+  const effectiveSubject = els.bayesSubject?.value || "all";
   const model = document.getElementById("bayes-model").value;
-  const effectiveSubject = model === "vancomycin-infusion" && selectedSubject === "all" && els.antiSubject.value
-    ? els.antiSubject.value
-    : selectedSubject;
   const clean = getCleanData();
+  const priors = readBayesianPriors();
+
+  if (effectiveSubject === "all") {
+    const fits = state.subjectResults
+      .map((result) => fitBayesianSubject(clean.filter((point) => point.subject === result.subject), result.subject, model, priors))
+      .filter(Boolean);
+    if (!fits.length) {
+      if (options.auto) return;
+      setStatus("All-subject Bayesian fit needs at least one subject with dose and two positive concentrations");
+      return;
+    }
+    state.bayes = summarizeBayesianBatch(fits, model);
+    renderBayesResults();
+    drawBayesianBatchChart(fits, model);
+    updateReport();
+    setStatus(options.auto ? "Bayesian batch fit updated from edited data" : `Bayesian batch fit complete for ${fits.length} subjects`);
+    return;
+  }
+
   const subjectRows = clean
     .filter((point) => effectiveSubject === "all" || point.subject === effectiveSubject);
-  const data = subjectRows
-    .filter((point) => isObservation(point) && point.concentration > 0);
+  const fit = fitBayesianSubject(subjectRows, effectiveSubject, model, priors);
 
-  if (data.length < 2) {
+  if (!fit) {
     if (options.auto) return;
     setStatus("Bayesian fit needs at least two positive concentrations");
     return;
   }
 
-  const dose = effectiveSubject === "all"
-    ? findDose(clean)
-    : findDose(subjectRows);
-  if (dose <= 0) {
-    if (options.auto) return;
-    setStatus("Enter a dose before Bayesian fitting");
-    return;
-  }
+  state.bayes = fit;
+  renderBayesResults();
+  drawProfile(els.bayesChart, fit.data, fit.predictions, `Bayesian MAP fit: ${bayesianModelLabel(model)}`, subjectRows.filter((point) => point.evid === 1));
+  updateReport();
+  setStatus(options.auto ? "Bayesian MAP fit updated from edited data" : "Bayesian MAP fit complete");
+}
 
-  const priors = {
+function readBayesianPriors() {
+  return {
     cl: readNumber("prior-cl", 5),
     clCv: readNumber("prior-cl-cv", 30) / 100,
     clRange: readNumber("range-cl", 80) / 100,
     v: readNumber("prior-v", 50),
     vCv: readNumber("prior-v-cv", 30) / 100,
     vRange: readNumber("range-v", 80) / 100,
+    q: readNumber("prior-q", 3),
+    qCv: readNumber("prior-q-cv", 45) / 100,
+    qRange: readNumber("range-q", 90) / 100,
+    vp: readNumber("prior-vp", 35),
+    vpCv: readNumber("prior-vp-cv", 45) / 100,
+    vpRange: readNumber("range-vp", 100) / 100,
     ka: readNumber("prior-ka", 1.2),
     kaCv: readNumber("prior-ka-cv", 50) / 100,
     residualCv: readNumber("residual-cv", 20) / 100,
   };
+}
 
+function fitBayesianSubject(subjectRows, subject, model, priors) {
+  const data = subjectRows
+    .filter((point) => isObservation(point) && point.concentration > 0);
+  if (data.length < 2) return null;
+  const dose = findDose(subjectRows);
+  if (dose <= 0) return null;
+
+  const subjectPriors = subjectSpecificBayesianPriors(subject, priors);
   const regimen = buildBayesianRegimen(subjectRows, dose);
-  const fit = mapGridSearch(data, dose, model, priors, regimen);
-  fit.subject = effectiveSubject;
-  fit.fitQuality = assessBayesianFit(data, fit.predictions, priors.residualCv);
-  state.bayes = fit;
-  renderBayesResults();
-  drawProfile(els.bayesChart, data, fit.predictions, `Bayesian MAP fit: ${bayesianModelLabel(model)}`, subjectRows.filter((point) => point.evid === 1));
-  updateReport();
-  setStatus(options.auto ? "Bayesian MAP fit updated from edited data" : "Bayesian MAP fit complete");
+  const fit = mapGridSearch(data, dose, model, subjectPriors, regimen);
+  fit.subject = subject;
+  fit.data = data;
+  fit.doseEvents = subjectRows.filter((point) => point.evid === 1);
+  fit.fitQuality = assessBayesianFit(data, fit.predictions, subjectPriors.residualCv);
+  fit.populationTemplate = state.activePopulationTemplate;
+  fit.priors = subjectPriors;
+  return fit;
+}
+
+function subjectSpecificBayesianPriors(subject, fallbackPriors) {
+  const active = state.activePopulationTemplate;
+  if (!active || active.custom) return fallbackPriors;
+  const template = specialPopulationTemplates.find((item) => item.id === active.id);
+  if (!template) return fallbackPriors;
+  const covariates = readPopulationTemplateCovariatesForSubject(subject);
+  const derived = template.derive(covariates);
+  return {
+    ...fallbackPriors,
+    cl: derived.cl ?? fallbackPriors.cl,
+    clCv: cvToFraction(derived.clCv, fallbackPriors.clCv),
+    clRange: derived.clRange ?? fallbackPriors.clRange,
+    v: derived.v ?? fallbackPriors.v,
+    vCv: cvToFraction(derived.vCv, fallbackPriors.vCv),
+    vRange: derived.vRange ?? fallbackPriors.vRange,
+    q: derived.q ?? fallbackPriors.q,
+    qCv: cvToFraction(derived.qCv, fallbackPriors.qCv),
+    qRange: derived.qRange ?? fallbackPriors.qRange,
+    vp: derived.vp ?? fallbackPriors.vp,
+    vpCv: cvToFraction(derived.vpCv, fallbackPriors.vpCv),
+    vpRange: derived.vpRange ?? fallbackPriors.vpRange,
+    ka: derived.ka ?? fallbackPriors.ka,
+    kaCv: cvToFraction(derived.kaCv, fallbackPriors.kaCv),
+    residualCv: cvToFraction(derived.residualCv, fallbackPriors.residualCv),
+  };
+}
+
+function cvToFraction(value, fallbackFraction) {
+  if (!Number.isFinite(value)) return fallbackFraction;
+  return value > 1 ? value / 100 : value;
+}
+
+function summarizeBayesianBatch(fits, model) {
+  const good = fits.filter((fit) => fit.fitQuality?.grade === "Good").length;
+  const intermediate = fits.filter((fit) => fit.fitQuality?.grade === "Intermediate").length;
+  const poor = fits.filter((fit) => fit.fitQuality?.grade === "Poor").length;
+  return {
+    batch: true,
+    subject: "all",
+    model,
+    subjects: fits,
+    populationTemplate: state.activePopulationTemplate,
+    cl: safeAverage(fits.map((fit) => fit.cl)),
+    v: safeAverage(fits.map((fit) => fit.v)),
+    q: safeAverage(fits.map((fit) => fit.q)),
+    vp: safeAverage(fits.map((fit) => fit.vp)),
+    k: safeAverage(fits.map((fit) => fit.k)),
+    halfLife: safeAverage(fits.map((fit) => fit.halfLife)),
+    score: safeAverage(fits.map((fit) => fit.score)),
+    fitSummary: { good, intermediate, poor },
+    fitQuality: {
+      grade: poor ? "Review" : intermediate ? "Mixed" : "Good",
+      level: poor ? "error" : intermediate ? "warn" : "ok",
+      message: `${good} good, ${intermediate} intermediate, ${poor} poor individual fits.`,
+    },
+    posterior: {
+      clMean: safeAverage(fits.map((fit) => fit.posterior?.clMean).filter(Number.isFinite)),
+      clSd: sampleSd(fits.map((fit) => fit.cl).filter(Number.isFinite)),
+      vMean: safeAverage(fits.map((fit) => fit.posterior?.vMean).filter(Number.isFinite)),
+      vSd: sampleSd(fits.map((fit) => fit.v).filter(Number.isFinite)),
+      qMean: safeAverage(fits.map((fit) => fit.posterior?.qMean).filter(Number.isFinite)),
+      qSd: sampleSd(fits.map((fit) => fit.q).filter(Number.isFinite)),
+      vpMean: safeAverage(fits.map((fit) => fit.posterior?.vpMean).filter(Number.isFinite)),
+      vpSd: sampleSd(fits.map((fit) => fit.vp).filter(Number.isFinite)),
+      targetAttainmentProbability: safeAverage(fits.map((fit) => fit.posterior?.targetAttainmentProbability).filter(Number.isFinite)),
+    },
+  };
+}
+
+function safeAverage(values) {
+  const finite = values.filter(Number.isFinite);
+  return finite.length ? average(finite) : NaN;
+}
+
+function drawBayesianBatchChart(fits, model) {
+  clearCanvas(els.bayesChart);
+  if (!window.Plotly) {
+    els.bayesChart.innerHTML = `<div class="note-box">Plotly did not load. Batch Bayesian results are still shown above.</div>`;
+    return;
+  }
+  const observed = fits.flatMap((fit) => fit.data.map((point) => ({ ...point, subject: fit.subject })));
+  const predicted = fits.flatMap((fit) => fit.predictions.map((point) => ({ ...point, subject: fit.subject })));
+  const observedMean = buildAverageProfile(observed, false, NaN);
+  const predictedMean = buildAverageProfile(predicted, false, NaN);
+  const doseEvents = summarizeDoseEvents(fits.flatMap((fit) => fit.doseEvents || []));
+  const maxY = Math.max(1, ...observed.map((point) => point.concentration), ...predicted.map((point) => point.concentration));
+  const traces = [
+    {
+      type: "scatter",
+      mode: "lines+markers",
+      name: "Mean observed",
+      x: observedMean.map((point) => point.elapsed),
+      y: observedMean.map((point) => point.mean),
+      error_y: {
+        type: "data",
+        array: observedMean.map((point) => point.sd),
+        arrayminus: observedMean.map((point) => Math.min(point.sd, Math.max(point.mean * 0.95, 0))),
+        visible: true,
+        color: "#000080",
+      },
+      customdata: observedMean.map((point) => [point.n, point.sd]),
+      line: { color: "#000080", width: 3 },
+      marker: { color: "#14c8b7", size: 8, line: { color: "#000000", width: 1 } },
+      hovertemplate: `Elapsed %{x:.3g} ${valueOf("time-units")}<br>Mean observed %{y:.4g} ${valueOf("conc-units")}<br>N %{customdata[0]}<br>SD %{customdata[1]:.4g}<extra></extra>`,
+    },
+    {
+      type: "scatter",
+      mode: "lines+markers",
+      name: "Mean individual MAP prediction",
+      x: predictedMean.map((point) => point.elapsed),
+      y: predictedMean.map((point) => point.mean),
+      line: { color: "#c00000", width: 3, dash: "dot" },
+      marker: { color: "#c00000", size: 6 },
+      hovertemplate: `Elapsed %{x:.3g} ${valueOf("time-units")}<br>Mean MAP prediction %{y:.4g} ${valueOf("conc-units")}<extra></extra>`,
+    },
+    {
+      type: "scatter",
+      mode: "markers",
+      name: "Dose window",
+      x: doseEvents.map((point) => point.time),
+      y: doseEvents.map(() => maxY * 1.06),
+      customdata: doseEvents.map((point) => [point.dose, point.infusion, point.count]),
+      marker: { symbol: "triangle-down", size: 12, color: "#ffcc00", line: { color: "#000000", width: 1 } },
+      hovertemplate: `Dose window<br>Elapsed %{x:.3g} ${valueOf("time-units")}<br>Mean dose %{customdata[0]:.4g} ${valueOf("dose-units")}<br>Mean infusion %{customdata[1]:.4g} ${valueOf("time-units")}<br>Events %{customdata[2]}<extra></extra>`,
+    },
+  ];
+  Plotly.react(els.bayesChart, traces, retroPlotLayout(
+    `Batch Bayesian MAP fit: ${bayesianModelLabel(model)}`,
+    `Elapsed time (${valueOf("time-units")})`,
+    `Concentration (${valueOf("conc-units")})`,
+    { yaxis: { range: [0, maxY * 1.15] } }
+  ), plotlyConfig("kineticrx_bayesian_batch_fit"));
 }
 
 function applyBayesianModelDefaults() {
@@ -3441,6 +4575,12 @@ function applyBayesianModelDefaults() {
     setValue("prior-ka-cv", 50);
     setValue("residual-cv", 15);
     setStatus("Vancomycin infusion priors loaded for Bayesian TDM testing");
+  } else if (model === "custom-2comp-infusion") {
+    setValue("prior-q", Math.max(readNumber("prior-q", 3), 0.1));
+    setValue("prior-vp", Math.max(readNumber("prior-vp", 35), 0.1));
+    setStatus("Two-compartment priors enabled; Q and Vp will be fitted with CL and V");
+  } else if (model === "custom-iv-infusion") {
+    setStatus("Custom one-compartment infusion model selected; verify infusion durations in dose rows");
   }
 }
 
@@ -3458,6 +4598,9 @@ function buildBayesianRegimen(rows, fallbackDose) {
 }
 
 function mapGridSearch(data, dose, model, priors, regimen = null) {
+  if (model === "custom-2comp-infusion") {
+    return mapGridSearchTwoCompartment(data, dose, priors, regimen);
+  }
   const clValues = makeGrid(priors.cl, priors.clRange, 32);
   const vValues = makeGrid(priors.v, priors.vRange, 32);
   const kaValues = model === "oral" ? makeGrid(priors.ka, 1.2, 22) : [priors.ka];
@@ -3504,6 +4647,65 @@ function mapGridSearch(data, dose, model, priors, regimen = null) {
   };
 }
 
+function mapGridSearchTwoCompartment(data, dose, priors, regimen = null) {
+  const coarse = [];
+  const pushCandidate = (cl, v, q, vp) => {
+    const params = { cl, v, q, vp };
+    const predictions = data.map((point) => ({
+      time: point.time,
+      concentration: predictTwoCompartmentInfusion(point.time, params, regimen?.doses || []),
+    }));
+    const score = mapObjective(data, predictions, params, priors, "custom-2comp-infusion");
+    coarse.push({ ...params, score, predictions });
+  };
+
+  makeGrid(priors.cl, priors.clRange, 9).forEach((cl) => {
+    makeGrid(priors.v, priors.vRange, 9).forEach((v) => {
+      makeGrid(priors.q, priors.qRange, 7).forEach((q) => {
+        makeGrid(priors.vp, priors.vpRange, 7).forEach((vp) => pushCandidate(cl, v, q, vp));
+      });
+    });
+  });
+
+  let best = coarse.filter((candidate) => Number.isFinite(candidate.score)).sort((a, b) => a.score - b.score)[0];
+  const candidates = [...coarse];
+  if (!best) {
+    best = { cl: priors.cl, v: priors.v, q: priors.q, vp: priors.vp, score: Infinity, predictions: [] };
+  }
+
+  makeGrid(best.cl, 0.22, 9).forEach((cl) => {
+    makeGrid(best.v, 0.22, 9).forEach((v) => {
+      makeGrid(best.q, 0.28, 7).forEach((q) => {
+        makeGrid(best.vp, 0.28, 7).forEach((vp) => {
+          const params = { cl, v, q, vp };
+          const predictions = data.map((point) => ({
+            time: point.time,
+            concentration: predictTwoCompartmentInfusion(point.time, params, regimen?.doses || []),
+          }));
+          const score = mapObjective(data, predictions, params, priors, "custom-2comp-infusion");
+          const candidate = { ...params, score, predictions };
+          candidates.push(candidate);
+          if (score < best.score) best = candidate;
+        });
+      });
+    });
+  });
+
+  const k10 = best.cl / best.v;
+  const k12 = best.q / best.v;
+  const k21 = best.q / best.vp;
+  const terminalRate = ((k10 + k12 + k21) - Math.sqrt(Math.max((k10 + k12 + k21) ** 2 - 4 * k10 * k21, 0))) / 2;
+  const posterior = summarizePosterior(candidates, best, data, dose, "custom-2comp-infusion", regimen);
+  return {
+    ...best,
+    k: terminalRate,
+    halfLife: Math.log(2) / terminalRate,
+    model: "custom-2comp-infusion",
+    regimen,
+    posterior,
+  };
+}
+
 function summarizePosterior(candidates, best, data, dose, model, regimen = null) {
   const sorted = candidates
     .filter((candidate) => Number.isFinite(candidate.score))
@@ -3515,11 +4717,15 @@ function summarizePosterior(candidates, best, data, dose, model, regimen = null)
   const clMean = weightedMean(sorted.map((candidate) => candidate.cl), normalized);
   const vMean = weightedMean(sorted.map((candidate) => candidate.v), normalized);
   const kaMean = weightedMean(sorted.map((candidate) => candidate.ka), normalized);
+  const qMean = weightedMean(sorted.map((candidate) => candidate.q ?? NaN).filter(Number.isFinite), normalizedForPresent(sorted, normalized, "q"));
+  const vpMean = weightedMean(sorted.map((candidate) => candidate.vp ?? NaN).filter(Number.isFinite), normalizedForPresent(sorted, normalized, "vp"));
   const clSd = weightedSd(sorted.map((candidate) => candidate.cl), normalized, clMean);
   const vSd = weightedSd(sorted.map((candidate) => candidate.v), normalized, vMean);
   const kaSd = weightedSd(sorted.map((candidate) => candidate.ka), normalized, kaMean);
+  const qSd = weightedSd(sorted.map((candidate) => candidate.q ?? NaN).filter(Number.isFinite), normalizedForPresent(sorted, normalized, "q"), qMean);
+  const vpSd = weightedSd(sorted.map((candidate) => candidate.vp ?? NaN).filter(Number.isFinite), normalizedForPresent(sorted, normalized, "vp"), vpMean);
   const predictionIntervals = data.map((point) => {
-    const values = sorted.map((candidate) => predictConcentration(point.time, dose, candidate.cl, candidate.v, candidate.ka, model, regimen));
+    const values = sorted.map((candidate) => predictCandidateConcentration(point.time, candidate, dose, model, regimen));
     return {
       time: point.time,
       lower: weightedQuantile(values, normalized, 0.05),
@@ -3534,12 +4740,25 @@ function summarizePosterior(candidates, best, data, dose, model, regimen = null)
     vSd,
     kaMean,
     kaSd,
+    qMean,
+    qSd,
+    vpMean,
+    vpSd,
     predictionIntervals,
     targetAttainmentProbability: estimatePosteriorTargetAttainment(sorted, normalized),
   };
 }
 
+function normalizedForPresent(candidates, weights, field) {
+  const present = candidates
+    .map((candidate, index) => ({ value: candidate[field], weight: weights[index] }))
+    .filter((item) => Number.isFinite(item.value));
+  const total = present.reduce((sum, item) => sum + item.weight, 0);
+  return present.map((item) => item.weight / (total || 1));
+}
+
 function estimatePosteriorTargetAttainment(candidates, weights) {
+  if (candidates.some((candidate) => Number.isFinite(candidate.q) || Number.isFinite(candidate.vp))) return NaN;
   const mic = readNumber("anti-mic", 1);
   const tau = readNumber("anti-tau", 12);
   const infusion = Math.min(readNumber("anti-infusion", 1), tau);
@@ -3611,10 +4830,15 @@ function mapObjective(data, predictions, params, priors, model) {
   score += priorPenalty(params.cl, priors.cl, priors.clCv);
   score += priorPenalty(params.v, priors.v, priors.vCv);
   if (model === "oral") score += priorPenalty(params.ka, priors.ka, priors.kaCv);
+  if (model === "custom-2comp-infusion") {
+    score += priorPenalty(params.q, priors.q, priors.qCv);
+    score += priorPenalty(params.vp, priors.vp, priors.vpCv);
+  }
   return score;
 }
 
 function priorPenalty(value, mean, cv) {
+  if (![value, mean, cv].every(Number.isFinite) || value <= 0 || mean <= 0) return 0;
   const omega = Math.sqrt(Math.log(1 + cv * cv));
   const eta = (Math.log(value) - Math.log(mean)) / Math.max(omega, 0.01);
   return eta * eta;
@@ -3629,7 +4853,81 @@ function predictConcentration(time, dose, cl, v, ka, model, regimen = null) {
   if (model === "vancomycin-infusion") {
     return concentrationFromDoseEvents(time, { cl, v, doses: regimen?.doses || [] });
   }
+  if (model === "custom-iv-infusion") {
+    return concentrationFromDoseEvents(time, { cl, v, doses: regimen?.doses || [{ time: 0, dose, infusion: readNumber("anti-infusion", 1) }] });
+  }
   return (dose / v) * Math.exp(-k * time);
+}
+
+function predictCandidateConcentration(time, candidate, dose, model, regimen = null) {
+  if (model === "custom-2comp-infusion") {
+    return predictTwoCompartmentInfusion(time, candidate, regimen?.doses || [{ time: 0, dose, infusion: readNumber("anti-infusion", 1) }]);
+  }
+  return predictConcentration(time, dose, candidate.cl, candidate.v, candidate.ka, model, regimen);
+}
+
+function predictTwoCompartmentInfusion(time, params, doses) {
+  if (!Number.isFinite(time) || time < 0) return NaN;
+  const cl = Number(params.cl);
+  const v = Number(params.v);
+  const q = Number(params.q);
+  const vp = Number(params.vp);
+  if ([cl, v, q, vp].some((value) => !Number.isFinite(value) || value <= 0)) return NaN;
+  const sortedDoses = (doses || [])
+    .filter((event) => Number.isFinite(event.time) && Number.isFinite(event.dose) && event.dose > 0)
+    .sort((a, b) => a.time - b.time);
+  const endTime = Math.max(0, time);
+  if (!sortedDoses.length || endTime === 0) return 0;
+
+  const breakpoints = new Set([0, endTime]);
+  sortedDoses.forEach((event) => {
+    if (event.time >= 0 && event.time <= endTime) breakpoints.add(event.time);
+    const infusionEnd = event.time + Math.max(Number(event.infusion) || 1, 0.001);
+    if (infusionEnd >= 0 && infusionEnd <= endTime) breakpoints.add(infusionEnd);
+  });
+  const points = [...breakpoints].sort((a, b) => a - b);
+  let central = 0;
+  let peripheral = 0;
+  let current = 0;
+
+  for (const next of points.slice(1)) {
+    const span = next - current;
+    const steps = Math.max(1, Math.ceil(span / 0.05));
+    const h = span / steps;
+    for (let i = 0; i < steps; i += 1) {
+      const t = current + i * h;
+      const input = infusionRateAt(t + h / 2, sortedDoses);
+      const k1 = twoCompartmentDerivative(central, peripheral, input, { cl, v, q, vp });
+      const k2 = twoCompartmentDerivative(central + k1.central * h / 2, peripheral + k1.peripheral * h / 2, input, { cl, v, q, vp });
+      const k3 = twoCompartmentDerivative(central + k2.central * h / 2, peripheral + k2.peripheral * h / 2, input, { cl, v, q, vp });
+      const k4 = twoCompartmentDerivative(central + k3.central * h, peripheral + k3.peripheral * h, input, { cl, v, q, vp });
+      central += (h / 6) * (k1.central + 2 * k2.central + 2 * k3.central + k4.central);
+      peripheral += (h / 6) * (k1.peripheral + 2 * k2.peripheral + 2 * k3.peripheral + k4.peripheral);
+      central = Math.max(central, 0);
+      peripheral = Math.max(peripheral, 0);
+    }
+    current = next;
+  }
+  return central / v;
+}
+
+function twoCompartmentDerivative(central, peripheral, input, params) {
+  const centralConc = central / params.v;
+  const peripheralConc = peripheral / params.vp;
+  const distribution = params.q * (centralConc - peripheralConc);
+  return {
+    central: input - params.cl * centralConc - distribution,
+    peripheral: distribution,
+  };
+}
+
+function infusionRateAt(time, doses) {
+  return doses.reduce((sum, event) => {
+    const infusion = Math.max(Number(event.infusion) || 1, 0.001);
+    return time >= event.time && time <= event.time + infusion
+      ? sum + event.dose / infusion
+      : sum;
+  }, 0);
 }
 
 function concentrationFromDoseEvents(time, { cl, v, doses }) {
@@ -3679,6 +4977,8 @@ function assessBayesianFit(data, predictions, residualCv) {
 function bayesianModelLabel(model) {
   if (model === "oral") return "Oral 1-comp";
   if (model === "vancomycin-infusion") return "Vancomycin IV infusion TDM";
+  if (model === "custom-iv-infusion") return "Custom IV infusion 1-comp";
+  if (model === "custom-2comp-infusion") return "Custom IV infusion 2-comp";
   return "IV bolus 1-comp";
 }
 
@@ -3687,21 +4987,48 @@ function renderBayesResults() {
   const timeUnits = valueOf("time-units");
   const doseUnits = valueOf("dose-units");
   const concUnits = valueOf("conc-units");
-  const cards = [
-    ["Model", bayesianModelLabel(fit.model)],
-    ["Subject", fit.subject === "all" ? "All analyzed subjects" : fit.subject],
-    ["Fit quality", fit.fitQuality ? `${fit.fitQuality.grade}: ${fit.fitQuality.message}` : "N/A", fit.fitQuality?.level],
-    ["MAPE / bias", fit.fitQuality ? `${fmt(fit.fitQuality.mape)}% / ${fmt(fit.fitQuality.bias)}%` : "N/A"],
-    ["R2 / RMSE", fit.fitQuality ? `${fmt(fit.fitQuality.r2)} / ${fmt(fit.fitQuality.rmse)} ${concUnits}` : "N/A"],
-    ["CL", `${fmt(fit.cl)} ${doseUnits}/(${concUnits}*${timeUnits})`],
-    ["CL uncertainty", `${fmt(fit.posterior?.clMean)} +/- ${fmt(fit.posterior?.clSd)}`],
-    ["V", `${fmt(fit.v)} ${doseUnits}/${concUnits}`],
-    ["V uncertainty", `${fmt(fit.posterior?.vMean)} +/- ${fmt(fit.posterior?.vSd)}`],
-    ["k", `${fmt(fit.k)} 1/${timeUnits}`],
-    ["Half-life", `${fmt(fit.halfLife)} ${timeUnits}`],
-    ["PTA", `${fmt(fit.posterior?.targetAttainmentProbability)}%`],
-  ];
-  if (fit.model === "oral") cards.splice(3, 0, ["Ka", `${fmt(fit.ka)} 1/${timeUnits}`]);
+  let cards;
+  if (fit.batch) {
+    const summary = fit.fitSummary || { good: 0, intermediate: 0, poor: 0 };
+    cards = [
+      ["Model", bayesianModelLabel(fit.model)],
+      ["Template", fit.populationTemplate?.name || "None"],
+      ["Subject", "All analyzed subjects"],
+      ["Fit scope", "Batch individual fits", "ok"],
+      ["Subjects fit", fmtInteger(fit.subjects?.length || 0)],
+      ["Fit quality", fit.fitQuality ? `${fit.fitQuality.grade}: ${fit.fitQuality.message}` : "N/A", fit.fitQuality?.level],
+      ["Fit breakdown", `${summary.good} good / ${summary.intermediate} intermediate / ${summary.poor} poor`, fit.fitQuality?.level],
+      ["Mean CL", `${fmt(fit.cl)} ${doseUnits}/(${concUnits}*${timeUnits})`],
+      ["CL between-subject SD", fmt(fit.posterior?.clSd)],
+      ["Mean V", `${fmt(fit.v)} ${doseUnits}/${concUnits}`],
+      ["V between-subject SD", fmt(fit.posterior?.vSd)],
+      ["Mean Q", Number.isFinite(fit.q) ? `${fmt(fit.q)} ${doseUnits}/(${concUnits}*${timeUnits})` : "not used"],
+      ["Mean Vp", Number.isFinite(fit.vp) ? `${fmt(fit.vp)} ${doseUnits}/${concUnits}` : "not used"],
+      ["Mean k", `${fmt(fit.k)} 1/${timeUnits}`],
+      ["Mean half-life", `${fmt(fit.halfLife)} ${timeUnits}`],
+      ["Mean PTA", `${fmt(fit.posterior?.targetAttainmentProbability)}%`],
+    ];
+  } else {
+    cards = [
+      ["Model", bayesianModelLabel(fit.model)],
+      ["Template", fit.populationTemplate?.name || "None"],
+      ["Subject", fit.subject],
+      ["Fit scope", "Individual subject fit", "ok"],
+      ["Fit quality", fit.fitQuality ? `${fit.fitQuality.grade}: ${fit.fitQuality.message}` : "N/A", fit.fitQuality?.level],
+      ["MAPE / bias", fit.fitQuality ? `${fmt(fit.fitQuality.mape)}% / ${fmt(fit.fitQuality.bias)}%` : "N/A"],
+      ["R2 / RMSE", fit.fitQuality ? `${fmt(fit.fitQuality.r2)} / ${fmt(fit.fitQuality.rmse)} ${concUnits}` : "N/A"],
+      ["CL", `${fmt(fit.cl)} ${doseUnits}/(${concUnits}*${timeUnits})`],
+      ["CL uncertainty", `${fmt(fit.posterior?.clMean)} +/- ${fmt(fit.posterior?.clSd)}`],
+      ["V", `${fmt(fit.v)} ${doseUnits}/${concUnits}`],
+      ["V uncertainty", `${fmt(fit.posterior?.vMean)} +/- ${fmt(fit.posterior?.vSd)}`],
+      ["Q", Number.isFinite(fit.q) ? `${fmt(fit.q)} ${doseUnits}/(${concUnits}*${timeUnits})` : "not used"],
+      ["Vp", Number.isFinite(fit.vp) ? `${fmt(fit.vp)} ${doseUnits}/${concUnits}` : "not used"],
+      ["k", `${fmt(fit.k)} 1/${timeUnits}`],
+      ["Half-life", `${fmt(fit.halfLife)} ${timeUnits}`],
+      ["PTA", `${fmt(fit.posterior?.targetAttainmentProbability)}%`],
+    ];
+    if (fit.model === "oral") cards.splice(3, 0, ["Ka", `${fmt(fit.ka)} 1/${timeUnits}`]);
+  }
   cards.push(["Objective", fmt(fit.score)]);
   els.bayesResults.innerHTML = cards.map(resultCard).join("");
 }
@@ -3937,10 +5264,18 @@ function drawObservedProfile() {
   const rows = getCleanData().filter((row) => selected === "all" || row.subject === selected);
   const observed = rows.filter(isObservation);
   const doseEvents = rows.filter((row) => row.evid === 1);
-  drawProfile(els.pkChart, observed, null, selected === "all" ? "Combined observed profile" : `Subject ${selected} observed profile`, doseEvents);
+  const plotMode = document.getElementById("plot-subject-mode")?.value || "average";
+  drawProfile(
+    els.pkChart,
+    observed,
+    null,
+    selected === "all" ? "Combined observed profile" : `Subject ${selected} observed profile`,
+    doseEvents,
+    { aggregate: selected === "all" && plotMode !== "individual" }
+  );
 }
 
-function drawProfile(target, observed, predicted, title, doseEvents = []) {
+function drawProfile(target, observed, predicted, title, doseEvents = [], options = {}) {
   clearCanvas(target);
   if (observed.length === 0) return;
 
@@ -3950,31 +5285,57 @@ function drawProfile(target, observed, predicted, title, doseEvents = []) {
   }
 
   const scale = document.getElementById("plot-scale")?.value || "linear";
-  const useDateAxis = observed.some((point) => Number.isFinite(point.timestampMs));
+  const useDateAxis = observed.some((point) => Number.isFinite(point.timestampMs)) && !options.aggregate;
   const originMs = inferTimestampOrigin(observed);
   const colors = ["#000080", "#008000", "#800000", "#800080", "#008080", "#804000", "#1084d0", "#ff6ad5"];
   const traces = [];
 
-  groupBySubject(filterForScale(observed, scale)).forEach((group, index) => {
-    const sorted = sortByTime(group);
-    traces.push({
-      type: "scatter",
-      mode: "lines+markers",
-      name: `Subject ${sorted[0]?.subject ?? index + 1} observed`,
-      x: sorted.map((point) => plotTimeValue(point, useDateAxis, originMs)),
-      y: sorted.map((point) => point.concentration),
-      customdata: sorted.map((point) => point.time),
-      line: { color: colors[index % colors.length], width: 2 },
-      marker: {
-        symbol: "square",
-        size: 8,
-        color: colors[index % colors.length],
-        line: { color: "#000000", width: 1 },
-      },
-      hovertemplate: profileHoverTemplate(useDateAxis),
-      text: sorted.map((point) => point.subject),
+  if (options.aggregate) {
+    const averageProfile = buildAverageProfile(observed, useDateAxis, originMs);
+    if (averageProfile.length) {
+      traces.push({
+        type: "scatter",
+        mode: "lines+markers",
+        name: "Mean observed profile",
+        x: averageProfile.map((point) => point.x),
+        y: averageProfile.map((point) => point.mean),
+        error_y: {
+          type: "data",
+          array: averageProfile.map((point) => point.sd),
+          arrayminus: averageProfile.map((point) => Math.min(point.sd, Math.max(point.mean * 0.95, 0))),
+          visible: true,
+          color: "#000080",
+          thickness: 1.5,
+          width: 5,
+        },
+        customdata: averageProfile.map((point) => [point.elapsed, point.n, point.min, point.max, point.sd]),
+        line: { color: "#000080", width: 3 },
+        marker: { symbol: "square", size: 9, color: "#14c8b7", line: { color: "#000000", width: 1 } },
+        hovertemplate: averageProfileHoverTemplate(useDateAxis),
+      });
+    }
+  } else {
+    groupBySubject(filterForScale(observed, scale)).forEach((group, index) => {
+      const sorted = sortByTime(group);
+      traces.push({
+        type: "scatter",
+        mode: "lines+markers",
+        name: `Subject ${sorted[0]?.subject ?? index + 1} observed`,
+        x: sorted.map((point) => plotTimeValue(point, useDateAxis, originMs)),
+        y: sorted.map((point) => point.concentration),
+        customdata: sorted.map((point) => point.time),
+        line: { color: colors[index % colors.length], width: 2 },
+        marker: {
+          symbol: "square",
+          size: 8,
+          color: colors[index % colors.length],
+          line: { color: "#000000", width: 1 },
+        },
+        hovertemplate: profileHoverTemplate(useDateAxis),
+        text: sorted.map((point) => point.subject),
+      });
     });
-  });
+  }
 
   const interval = state.bayes?.posterior?.predictionIntervals;
   if (predicted && interval?.length) {
@@ -4023,7 +5384,7 @@ function drawProfile(target, observed, predicted, title, doseEvents = []) {
     });
   }
 
-  const cleanDoseEvents = sortByTime(doseEvents.filter((point) => Number.isFinite(point.time)));
+  const cleanDoseEvents = sortByTime((options.aggregate ? summarizeDoseEvents(doseEvents) : doseEvents).filter((point) => Number.isFinite(point.time)));
   const doseShapes = cleanDoseEvents.map((point) => ({
     type: "line",
     xref: "x",
@@ -4045,7 +5406,7 @@ function drawProfile(target, observed, predicted, title, doseEvents = []) {
       name: "Dose event",
       x: cleanDoseEvents.map((point) => plotTimeValue(point, useDateAxis, originMs)),
       y: cleanDoseEvents.map(() => maxConcentration * 1.06),
-      customdata: cleanDoseEvents.map((point) => [point.time, point.dose, point.infusion]),
+      customdata: cleanDoseEvents.map((point) => [point.time, point.dose, point.infusion, point.count || 1]),
       marker: {
         symbol: "triangle-down",
         size: 12,
@@ -4054,7 +5415,7 @@ function drawProfile(target, observed, predicted, title, doseEvents = []) {
       },
       hovertemplate: useDateAxis
         ? `Dose event<br>Time %{x|%Y-%m-%d %H:%M}<br>Elapsed %{customdata[0]:.3g} h<br>Dose %{customdata[1]:.4g} ${valueOf("dose-units")}<br>Infusion %{customdata[2]:.4g} ${valueOf("time-units")}<extra></extra>`
-        : `Dose event<br>Elapsed %{x:.3g} ${valueOf("time-units")}<br>Dose %{customdata[1]:.4g} ${valueOf("dose-units")}<br>Infusion %{customdata[2]:.4g} ${valueOf("time-units")}<extra></extra>`,
+        : `${options.aggregate ? "Dose window" : "Dose event"}<br>Elapsed %{x:.3g} ${valueOf("time-units")}<br>Dose %{customdata[1]:.4g} ${valueOf("dose-units")}<br>Infusion %{customdata[2]:.4g} ${valueOf("time-units")}<br>Events %{customdata[3]}<extra></extra>`,
     });
   }
 
@@ -4068,6 +5429,21 @@ function drawProfile(target, observed, predicted, title, doseEvents = []) {
       shapes: doseShapes,
     }
   ), plotlyConfig("kineticrx_pk_profile"));
+}
+
+function summarizeDoseEvents(doseEvents) {
+  const bins = new Map();
+  doseEvents.filter((point) => Number.isFinite(point.time)).forEach((point) => {
+    const key = fmtProfileTimeBin(point.time);
+    if (!bins.has(key)) bins.set(key, []);
+    bins.get(key).push(point);
+  });
+  return [...bins.values()].map((points) => ({
+    time: average(points.map((point) => point.time)),
+    dose: average(points.map((point) => Number.isFinite(point.dose) ? point.dose : 0)),
+    infusion: average(points.map((point) => Number.isFinite(point.infusion) ? point.infusion : 0)),
+    count: points.length,
+  })).sort((a, b) => a.time - b.time);
 }
 
 function inferTimestampOrigin(points) {
@@ -4085,6 +5461,45 @@ function plotTimeValue(point, useDateAxis, originMs) {
       ? originMs + point.time * MS_PER_HOUR
       : NaN;
   return Number.isFinite(ms) ? new Date(ms) : null;
+}
+
+function buildAverageProfile(observed, useDateAxis, originMs) {
+  const bins = new Map();
+  filterForScale(observed, document.getElementById("plot-scale")?.value || "linear").forEach((point) => {
+    if (!Number.isFinite(point.time) || !Number.isFinite(point.concentration)) return;
+    const key = fmtProfileTimeBin(point.time);
+    if (!bins.has(key)) bins.set(key, []);
+    bins.get(key).push(point);
+  });
+  return [...bins.entries()]
+    .map(([key, points]) => {
+      const concentrations = points.map((point) => point.concentration);
+      const elapsed = average(points.map((point) => point.time));
+      const mean = average(concentrations);
+      const sd = concentrations.length >= 2 ? sampleSd(concentrations) : 0;
+      return {
+        key,
+        elapsed,
+        mean,
+        sd,
+        n: concentrations.length,
+        min: Math.min(...concentrations),
+        max: Math.max(...concentrations),
+        x: useDateAxis && Number.isFinite(originMs) ? new Date(originMs + elapsed * MS_PER_HOUR) : elapsed,
+      };
+    })
+    .filter((point) => point.n > 0)
+    .sort((a, b) => a.elapsed - b.elapsed);
+}
+
+function fmtProfileTimeBin(time) {
+  return String(Math.round(time * 4) / 4);
+}
+
+function averageProfileHoverTemplate(useDateAxis) {
+  const common = `Elapsed %{customdata[0]:.3g} ${valueOf("time-units")}<br>Mean %{y:.4g} ${valueOf("conc-units")}<br>SD %{customdata[4]:.4g}<br>N %{customdata[1]}<br>Min/Max %{customdata[2]:.4g} / %{customdata[3]:.4g}`;
+  if (useDateAxis) return `Mean profile<br>Collection window %{x|%Y-%m-%d %H:%M}<br>${common}<extra></extra>`;
+  return `Mean profile<br>${common}<extra></extra>`;
 }
 
 function profileHoverTemplate(useDateAxis) {
@@ -4169,7 +5584,7 @@ function plotlyConfig(filename) {
 
 function resizeVisiblePlots() {
   if (!window.Plotly) return;
-  [els.pkChart, els.bayesChart, els.antiChart, els.aminoChart, els.statsHistogram, els.statsScatter, els.covariate3d].forEach((target) => {
+  [els.pkChart, els.bayesChart, els.antiChart, els.aminoChart, els.statsHistogram, els.statsWaterfall, els.statsScatter, els.statsHeatmap, els.covariate3d].forEach((target) => {
     if (target?.data && target.offsetParent !== null) Plotly.Plots.resize(target);
   });
 }
@@ -4348,23 +5763,7 @@ function updateReport() {
   }
 
   if (options.bayesian && state.bayes) {
-    lines.push(
-      "",
-      "Bayesian MAP Fit",
-      "----------------",
-      `Model: ${bayesianModelLabel(state.bayes.model)}`,
-      `Subject: ${state.bayes.subject === "all" ? "All analyzed subjects" : state.bayes.subject}`,
-      `Fit quality: ${state.bayes.fitQuality ? `${state.bayes.fitQuality.grade} - ${state.bayes.fitQuality.message}` : "not assessed"}`,
-      `MAPE / bias: ${state.bayes.fitQuality ? `${fmt(state.bayes.fitQuality.mape)}% / ${fmt(state.bayes.fitQuality.bias)}%` : "N/A"}`,
-      `R2 / RMSE: ${state.bayes.fitQuality ? `${fmt(state.bayes.fitQuality.r2)} / ${fmt(state.bayes.fitQuality.rmse)}` : "N/A"}`,
-      `CL: ${fmt(state.bayes.cl)}`,
-      `V: ${fmt(state.bayes.v)}`,
-      `Ka: ${state.bayes.model === "oral" ? fmt(state.bayes.ka) : "not used"}`,
-      `Half-life: ${fmt(state.bayes.halfLife)}`,
-      `Posterior CL mean/SD: ${fmt(state.bayes.posterior?.clMean)} / ${fmt(state.bayes.posterior?.clSd)}`,
-      `Posterior V mean/SD: ${fmt(state.bayes.posterior?.vMean)} / ${fmt(state.bayes.posterior?.vSd)}`,
-      `Target attainment probability: ${fmt(state.bayes.posterior?.targetAttainmentProbability)}%`
-    );
+    lines.push(...bayesianReportLines(state.bayes));
   }
 
   if (options.bayesianGraph) {
@@ -4674,20 +6073,58 @@ function drawPdfAminoglycoside(ctx, y) {
 function drawPdfBayesian(ctx, y) {
   if (!state.bayes) return y;
   y = drawPdfSectionTitle(ctx, "Bayesian MAP Fit", y);
-  return drawPdfKeyValueTable(ctx, [
-    ["Model", bayesianModelLabel(state.bayes.model)],
-    ["Subject", state.bayes.subject === "all" ? "All analyzed subjects" : state.bayes.subject],
-    ["Fit quality", state.bayes.fitQuality ? `${state.bayes.fitQuality.grade}: ${state.bayes.fitQuality.message}` : "not assessed"],
-    ["MAPE / bias", state.bayes.fitQuality ? `${fmt(state.bayes.fitQuality.mape)}% / ${fmt(state.bayes.fitQuality.bias)}%` : "N/A"],
-    ["R2 / RMSE", state.bayes.fitQuality ? `${fmt(state.bayes.fitQuality.r2)} / ${fmt(state.bayes.fitQuality.rmse)}` : "N/A"],
-    ["CL", fmt(state.bayes.cl)],
-    ["V", fmt(state.bayes.v)],
-    ["Ka", state.bayes.model === "oral" ? fmt(state.bayes.ka) : "not used"],
-    ["Half-life", fmt(state.bayes.halfLife)],
-    ["Posterior CL mean / SD", `${fmt(state.bayes.posterior?.clMean)} / ${fmt(state.bayes.posterior?.clSd)}`],
-    ["Posterior V mean / SD", `${fmt(state.bayes.posterior?.vMean)} / ${fmt(state.bayes.posterior?.vSd)}`],
-    ["Target attainment probability", `${fmt(state.bayes.posterior?.targetAttainmentProbability)}%`],
-  ], y);
+  return drawPdfKeyValueTable(ctx, bayesianReportRows(state.bayes), y);
+}
+
+function bayesianReportLines(fit) {
+  const rows = bayesianReportRows(fit);
+  return [
+    "",
+    "Bayesian MAP Fit",
+    "----------------",
+    ...rows.map(([label, value]) => `${label}: ${value}`),
+  ];
+}
+
+function bayesianReportRows(fit) {
+  if (fit.batch) {
+    const summary = fit.fitSummary || { good: 0, intermediate: 0, poor: 0 };
+    return [
+      ["Model", bayesianModelLabel(fit.model)],
+      ["Template", fit.populationTemplate?.name || "None"],
+      ["Subject", "All analyzed subjects"],
+      ["Fit scope", "Batch individual fits"],
+      ["Subjects fit", fmtInteger(fit.subjects?.length || 0)],
+      ["Fit quality", fit.fitQuality ? `${fit.fitQuality.grade}: ${fit.fitQuality.message}` : "not assessed"],
+      ["Fit breakdown", `${summary.good} good / ${summary.intermediate} intermediate / ${summary.poor} poor`],
+      ["Mean CL", fmt(fit.cl)],
+      ["Between-subject CL SD", fmt(fit.posterior?.clSd)],
+      ["Mean V", fmt(fit.v)],
+      ["Between-subject V SD", fmt(fit.posterior?.vSd)],
+      ["Mean Q", Number.isFinite(fit.q) ? fmt(fit.q) : "not used"],
+      ["Mean Vp", Number.isFinite(fit.vp) ? fmt(fit.vp) : "not used"],
+      ["Mean half-life", fmt(fit.halfLife)],
+      ["Mean target attainment probability", `${fmt(fit.posterior?.targetAttainmentProbability)}%`],
+    ];
+  }
+  return [
+    ["Model", bayesianModelLabel(fit.model)],
+    ["Template", fit.populationTemplate?.name || "None"],
+    ["Subject", fit.subject],
+    ["Fit scope", "Individual subject fit"],
+    ["Fit quality", fit.fitQuality ? `${fit.fitQuality.grade}: ${fit.fitQuality.message}` : "not assessed"],
+    ["MAPE / bias", fit.fitQuality ? `${fmt(fit.fitQuality.mape)}% / ${fmt(fit.fitQuality.bias)}%` : "N/A"],
+    ["R2 / RMSE", fit.fitQuality ? `${fmt(fit.fitQuality.r2)} / ${fmt(fit.fitQuality.rmse)}` : "N/A"],
+    ["CL", fmt(fit.cl)],
+    ["V", fmt(fit.v)],
+    ["Q", Number.isFinite(fit.q) ? fmt(fit.q) : "not used"],
+    ["Vp", Number.isFinite(fit.vp) ? fmt(fit.vp) : "not used"],
+    ["Ka", fit.model === "oral" ? fmt(fit.ka) : "not used"],
+    ["Half-life", fmt(fit.halfLife)],
+    ["Posterior CL mean / SD", `${fmt(fit.posterior?.clMean)} / ${fmt(fit.posterior?.clSd)}`],
+    ["Posterior V mean / SD", `${fmt(fit.posterior?.vMean)} / ${fmt(fit.posterior?.vSd)}`],
+    ["Target attainment probability", `${fmt(fit.posterior?.targetAttainmentProbability)}%`],
+  ];
 }
 
 function drawPdfStats(ctx, y) {
@@ -4998,6 +6435,15 @@ function toNumber(value) {
   if (value === null || value === undefined || value === "") return NaN;
   if (typeof value === "number") return value;
   return Number(String(value).replace(/,/g, "").trim());
+}
+
+function roundTo(value, increment = 1) {
+  if (!Number.isFinite(value) || !Number.isFinite(increment) || increment <= 0) return value;
+  return Math.round(value / increment) * increment;
+}
+
+function clamp(value, min, max) {
+  return Math.min(max, Math.max(min, value));
 }
 
 function average(values) {
